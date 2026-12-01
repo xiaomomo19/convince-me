@@ -1,4 +1,4 @@
-import { ACTION } from '../state/demoReducer.js'
+import { ACTION, VIEW } from '../state/demoReducer.js'
 import { IDENTITIES } from '../mock/identities.js'
 import { useDemo } from '../state/DemoContext.jsx'
 import { useI18n } from '../i18n/LocaleContext.jsx'
@@ -16,7 +16,9 @@ export function ConnectWalletModal({ onClose }) {
   }
 
   const pick = (identityId) => {
+    const connecting = !state.walletConnected
     dispatch({ type: ACTION.SWITCH_IDENTITY, identityId })
+    if (connecting) dispatch({ type: ACTION.NAVIGATE, view: VIEW.WORKSPACE })
     if (onClose) onClose()
   }
 
@@ -33,22 +35,25 @@ export function ConnectWalletModal({ onClose }) {
           <p>{t(demo ? 'wallet.demoBody' : 'wallet.body')}</p>
         </div>
         <div className="wallet-options">
-          {demo ? IDENTITIES.map((identity) => (
+          {demo ? IDENTITIES.map((identity) => {
+            const label = identity.id === 'creator' ? t('role.creator') : t('lab.n', { n: identity.id.slice(-1) })
+            return (
             <button
               type="button"
               className={`wallet-option ${state.identityId === identity.id ? 'is-active' : ''}`}
               key={identity.id}
               onClick={() => pick(identity.id)}
             >
-              <span className="identity-avatar" aria-hidden="true">{identity.label.slice(-1)}</span>
+              <span className="identity-avatar" aria-hidden="true">{label.slice(0, 1)}</span>
               <span className="wallet-option-text">
-                <strong>{identity.label}</strong>
+                <strong>{label}</strong>
                 <small>{identity.short}</small>
-                <small>{identity.desc}</small>
+                <small>{t(identity.id === 'creator' ? 'identity.creatorDesc' : 'identity.labDesc')}</small>
               </span>
               <span className="wallet-option-go">{t('wallet.go')}</span>
             </button>
-          )) : (
+            )
+          }) : (
             <button type="button" className="wallet-option" onClick={connect}>
               <span className="identity-avatar" aria-hidden="true">M</span>
               <span className="wallet-option-text">

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { keccak256, toHex, isHex } from 'viem'
 import { ACTION } from '../state/demoReducer.js'
 import { availableActions, idleReason, roleInCase } from '../state/selectors.js'
@@ -13,6 +14,7 @@ export function ActionPanel({ caseData }) {
   const [reportText, setReportText] = useState('')
   const [reportHash, setReportHash] = useState('')
   const [hashError, setHashError] = useState('')
+  const [pendingFund, setPendingFund] = useState(null)
   const role = roleInCase(caseData, state.identityId)
   const actions = availableActions(state, caseData)
   const reason = idleReason(state, caseData)
@@ -26,6 +28,10 @@ export function ActionPanel({ caseData }) {
 
   const send = (item) => {
     const base = { caseId: caseData.id }
+    if (item.type === 'FUND') {
+      setPendingFund(item)
+      return
+    }
     if (item.type === 'SUBMIT_REPORT') {
       const hash = reportHash.trim()
       if (!isHex(hash, { size: 32 })) {
@@ -100,6 +106,37 @@ export function ActionPanel({ caseData }) {
           </button>
         ))}
       </div>
+
+      {pendingFund && createPortal(
+        <div className="modal-backdrop confirm-backdrop" onClick={() => setPendingFund(null)}>
+          <div
+            className="confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fund-confirm-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="fund-confirm-title">{t('fund.confirmTitle')}</h2>
+            <p>{t('fund.confirmBody', { subject: caseData.subject, amount: formatEth(pendingFund.amountEth) })}</p>
+            <div className="confirm-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setPendingFund(null)}>
+                {t('fund.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  dispatch({ caseId: caseData.id, type: 'FUND', amountEth: pendingFund.amountEth })
+                  setPendingFund(null)
+                }}
+              >
+                {t('fund.confirmOk')}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </section>
   )
 }

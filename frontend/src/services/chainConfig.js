@@ -5,6 +5,7 @@
 import { createPublicClient, createWalletClient, custom, http, parseAbi } from 'viem'
 import { sepolia } from 'viem/chains'
 import { DATASOURCE } from './runtimeConfig.js'
+import { i18nError } from '../i18n/messages.js'
 
 const env = import.meta.env || {}
 
@@ -81,6 +82,6 @@ export function getProvider() {
 
 export function getWalletClient() {
   const provider = getProvider()
-  if (!provider) throw new Error('没有检测到 MetaMask，请先安装并解锁钱包。')
+  if (!provider) throw i18nError('error.noMetaMask')
   return createWalletClient({ chain: sepolia, transport: custom(provider) })
 }

@@ -1,16 +1,21 @@
 import { TIMELINE_PHASES, PHASE } from '../mock/phases.js'
-import { phaseStatuses, remainingMs } from '../state/selectors.js'
+import { phaseStatuses, remainingMs, isAwaitingDraw } from '../state/selectors.js'
+import { displayName } from '../utils/identity.js'
 import { Countdown } from './Countdown.jsx'
 import { useI18n } from '../i18n/LocaleContext.jsx'
 
 export function PhaseTimeline({ caseData }) {
-  const { t } = useI18n()
+  const { t, name } = useI18n()
   const statuses = phaseStatuses(caseData, TIMELINE_PHASES)
   const ended = caseData.phase === PHASE.ENDED_SUCCESS || caseData.phase === PHASE.ENDED_REFUND
+  const drawing = isAwaitingDraw(caseData)
   const activeMs = remainingMs(caseData)
   const activeIndex = statuses.findIndex((item) => item.status === 'active')
   const active = activeIndex >= 0 ? statuses[activeIndex] : null
   const urgent = Boolean(active) && activeMs !== null && activeMs <= 15000
+  const labName = caseData.drawnLabId
+    ? name(caseData.drawnLabLabel || displayName(caseData.drawnLabId))
+    : ''
 
   return (
     <section className="card phase-card">
@@ -19,30 +24,46 @@ export function PhaseTimeline({ caseData }) {
           <span className="eyebrow">{t('phase.kicker')}</span>
           <h2>{t('phase.title')}</h2>
         </div>
-        <span className="chip chip-soft">{ended ? t('phase.ended') : t('phase.running')}</span>
+        <span className="chip chip-soft">
+          {ended ? t('phase.ended') : drawing ? t('status.DRAWING') : t('phase.running')}
+        </span>
       </div>
 
-      <div className={`phase-focus ${urgent ? 'is-urgent' : ''}`}>
+      <div className={`phase-focus${urgent ? ' is-urgent' : ''}${drawing ? ' is-drawing' : ''}${active ? '' : ' is-idle'}`}>
         <div className="phase-focus-index" aria-hidden="true">
-          {active ? String(activeIndex + 1) : ended ? '✓' : '·'}
+          {active ? String(activeIndex + 1) : ended ? '✓' : drawing ? t('phase.drawMark') : '·'}
         </div>
         <div className="phase-focus-body">
-          <span className="eyebrow">{ended ? t('phase.final') : active ? t('phase.current') : t('phase.upcoming')}</span>
-          <strong className="phase-focus-title">
-            {active ? t(`phase.${active.phase}.title`) : ended ? t('phase.finished') : t('phase.waiting')}
-          </strong>
+          <span className="eyebrow">
+            {ended ? t('phase.final') : active ? t('phase.current') : drawing ? t('phase.drawingKicker') : t('phase.upcoming')}
+          </span>
+          <div className="phase-focus-line">
+            <strong className="phase-focus-title">
+              {active ? t(`phase.${active.phase}.title`) : ended ? t('phase.finished') : drawing ? t('status.DRAWING') : t('phase.waiting')}
+            </strong>
+            {(labName && !drawing) && (
+              <span className="lab-stamp" title={t('detail.drawnKicker')}>
+                <i aria-hidden="true" />
+                <span>{labName}</span>
+              </span>
+            )}
+          </div>
           <span className="phase-focus-hint">
             {active
               ? t(`phase.${active.phase}.hint`)
               : ended
                 ? t('phase.finishedHint')
-                : t('phase.waitingHint')}
+                : drawing
+                  ? t('phase.drawingHint')
+                  : t('phase.waitingHint')}
           </span>
         </div>
-        <div className="phase-focus-clock">
-          <Countdown ms={active ? activeMs : null} isUrgent={urgent} />
-          <span className="phase-clock-label">{active ? t('phase.remain') : '—'}</span>
-        </div>
+        {active && (
+          <div className="phase-focus-clock">
+            <Countdown ms={activeMs} isUrgent={urgent} />
+            <span className="phase-clock-label">{t(`phase.clock.${active.phase}`)}</span>
+          </div>
+        )}
       </div>
 
       <div className="phase-rail">

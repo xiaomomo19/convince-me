@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react'
 import { datasource } from '../services/datasource.js'
 import { isDemoMode, INITIAL_VIEW } from '../services/runtimeConfig.js'
-import { demoReducer, initialState, ACTION } from './demoReducer.js'
+import { demoReducer, initialState, ACTION, VIEW } from './demoReducer.js'
 import { PHASE } from '../mock/phases.js'
 
 const DemoContext = createContext(null)
@@ -20,6 +20,7 @@ const DATA_ACTIONS = new Set([
 const DEMO_SIDE_ACTIONS = new Set([ACTION.SWITCH_IDENTITY, ACTION.RESET])
 
 function messageOf(error) {
+  if (error?.i18nKey) return { key: error.i18nKey, vars: error.i18nVars }
   const text = String(error?.shortMessage || error?.message || error)
   if (text.includes('User rejected')) return { key: 'error.rejected' }
   if (text.includes('insufficient funds')) return { key: 'error.funds' }
@@ -43,7 +44,7 @@ export function DemoProvider({ children }) {
 
   // 链不会主动推状态给前端：定期重读合约，接上 Cron 回调后的结果。模拟模式下 refresh 是空操作。
   useEffect(() => {
-    const id = window.setInterval(() => datasource.refresh(), 12000)
+    const id = window.setInterval(() => datasource.refresh(), 10000)
     return () => window.clearInterval(id)
   }, [])
 
@@ -54,10 +55,13 @@ export function DemoProvider({ children }) {
         notice: { kind: 'pending', key: isDemoMode ? 'notice.demoConnecting' : 'notice.connecting' },
       })
       Promise.resolve(datasource.connect())
-        .then(() => uiDispatch({
-          type: ACTION.SET_NOTICE,
-          notice: { kind: 'ok', key: isDemoMode ? 'notice.demoConnected' : 'notice.connected' },
-        }))
+        .then(() => {
+          uiDispatch({
+            type: ACTION.SET_NOTICE,
+            notice: { kind: 'ok', key: isDemoMode ? 'notice.demoConnected' : 'notice.connected' },
+          })
+          uiDispatch({ type: ACTION.NAVIGATE, view: VIEW.WORKSPACE })
+        })
         .catch((error) => uiDispatch({ type: ACTION.SET_NOTICE, notice: { kind: 'error', ...messageOf(error) } }))
       return
     }

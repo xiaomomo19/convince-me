@@ -90,7 +90,7 @@ export function VerifyView() {
                   <span className={`check-mark ${check.ok ? 'ok' : 'bad'}`}>{check.ok ? '✓' : '✗'}</span>
                   <div className="check-body">
                     <div className="check-title">
-                      {check.label}
+                      {t(`event.${check.type}`)}
                       <span className="check-time">{formatTime(check.at)} · {name(check.actorLabel)}</span>
                     </div>
                     <div className="check-detail">{detail(check.detail)}</div>

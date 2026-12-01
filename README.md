@@ -218,7 +218,7 @@ forge script script/Deploy.s.sol:RegisterLab   --rpc-url $SEPOLIA_RPC_URL --broa
 
 演示操作（3 分钟视频，三段状态机；前两段手动点推进，第三段真演超时退款）：
 
-1. 发起人调 `CaseFunding.createCase("大连海水复检", 2)`（全项 0.0003 ETH）→ 两个账户 `fund` 凑够（如 0.00021 + 0.00009）→ Funded
+1. 发起人调 `CaseFunding.createCase("大连海水复检", 2)`（全项 0.0003 ETH）→ 两个账户 `fund` 凑够（真链演示实际为发起人 0.0002 + 筹款人 0.0001）→ Funded
 2. Reactive 自动抽签 + 登记待办 phase① **并订上 Cron** → 账本记中签实验室
 3. 发起人调 `ledger.markShipped(caseId)` → 进入②（2 分钟）
 4. 中签实验室调 `ledger.confirmReceived(caseId)` → 进入③（1 分钟）
@@ -230,7 +230,7 @@ forge script script/Deploy.s.sol:RegisterLab   --rpc-url $SEPOLIA_RPC_URL --broa
 ## 如何验证
 
 1. **本地逻辑**：`forge test -vv`，**43 个测试全绿**，覆盖：档位金额、出资人比例账本、`creator` 权限、抽签后不计时、三段推进、默认接收、**段①全额退不罚 / 段③退款+罚押金**、回调鉴权、名单快照/延迟生效/声明档位筛选、交报告打款、重复提交拦截、**Cron 部署不订 / Funded 订 / case 结束退订（含六参数一致）**、暂停开关、再验留痕；另加三道保险测试：`setLedger` 只认部署者、提前回调被拒、抽签回调重放只算一次、不允许超募、单笔/累计金额上限、**Funded 双值 data 解码正确**、8 分钟硬上限止损、owner 一键退订、清单为空自愈。Cron 真实扣费本地测不出。
-2. **链上三笔**：源链 `Funded` 交易 → Reactscan 上 `react()` 执行并请求回调 → 目标链 `onDrawn` 回调交易，三笔哈希填入下方表格。
+2. **链上逐笔可查**：两轮演示的发起 / 凑满 / Reactive `react()` / 抽签（`onDrawn` 回调写入账本）/ 送达 / 接收 / 交报告+打款，每笔哈希见下方「交易哈希」表，点开即可在对应浏览器复核。
 3. **回调真实性**：直接调 `CaseLedger.onDrawn` / `onTimeout` 会被拒绝（鉴权 modifier），证明记录只能由 Reactive 经 Callback Proxy 写入。
 4. **防操纵验证**：`test_labRegisteredAfterCaseStart_notInSnapshot`（后登记的实验室进不了已发起 case）、`test_removedLabStillInExistingCaseSnapshot`（移除延迟生效，已发起 case 不受影响）、`test_labDeclaringOnlySingle_neverDrawnForFull`（只声明单项的不会被抽去全项档）。
 
@@ -247,17 +247,32 @@ forge script script/Deploy.s.sol:RegisterLab   --rpc-url $SEPOLIA_RPC_URL --broa
 
 ### 部署交易哈希（2026-12-01）
 
-> 五步部署的 CREATE / CALL 交易哈希，可在上表各合约浏览器页的 Contract Creator 与交易历史中查到。
+> 五步部署的真实交易哈希，均由链上浏览器回读确认（CREATE 用 Contract Creator，CALL 按方法签名核对 input）。
 
-## 交易哈希
-
-> 三笔交易（源链 `Funded` / Lasna `react()` / 目标链 `onDrawn` 回调）哈希及浏览器链接，真链演示后按实际发生填写。
-
-| 链 | 步骤 | 交易 | 哈希 | 浏览器 |
+| 步骤 | 链 | 交易 | 哈希 | 浏览器 |
 |---|---|---|---|---|
-| 源链 `Funded` | raised 达标 | --- | 待演示后填写 | --- |
-| Reactive Lasna | `react()` 执行并请求回调 | --- | 待演示后填写 | --- |
-| 目标链 `onDrawn` | 回调写入账本 | --- | 待演示后填写 | --- |
+| ① 部署 Funding | Sepolia | CREATE | `0xf7e17dc055ac1f49c812a4c6325bc1fe8289a4958f0c9ce479ef285cbf236433` | [Etherscan](https://sepolia.etherscan.io/tx/0xf7e17dc055ac1f49c812a4c6325bc1fe8289a4958f0c9ce479ef285cbf236433) |
+| ② 部署 DrawReactive | Lasna | CREATE | `0x50a2d0c02d821b088b24c93731f7fa2b78426ad8f115565efa4c06239a5cdf82` | [Reactscan](https://lasna.reactscan.net/tx/0x50a2d0c02d821b088b24c93731f7fa2b78426ad8f115565efa4c06239a5cdf82) |
+| ③ 部署 Ledger | Sepolia | CREATE | `0xb095e4ca639b27ce591ddc7f3fbb95c3c04eaa8d71a688c51f6138a09cbff4b3` | [Etherscan](https://sepolia.etherscan.io/tx/0xb095e4ca639b27ce591ddc7f3fbb95c3c04eaa8d71a688c51f6138a09cbff4b3) |
+| ③ `setLedger` | Sepolia | CALL | `0xca0e5df2240d83d6bac942f46c4c47c8281cfac0ae5a3f7af81ef74730d85e46` | [Etherscan](https://sepolia.etherscan.io/tx/0xca0e5df2240d83d6bac942f46c4c47c8281cfac0ae5a3f7af81ef74730d85e46) |
+| ④ `setRecipient` | Lasna | CALL | `0x4eb23583c3eb2a2d66a06234d25e6cb6e08141b48bc3c79b36bbc44c2dc8b9d1` | [Reactscan](https://lasna.reactscan.net/tx/0x4eb23583c3eb2a2d66a06234d25e6cb6e08141b48bc3c79b36bbc44c2dc8b9d1) |
+| ④ `setReportContract` | Lasna | CALL | `0x16e8879b6a6fdec7c358538581525f29a09cc2c1f21137bd37864c1fff77c528` | [Reactscan](https://lasna.reactscan.net/tx/0x16e8879b6a6fdec7c358538581525f29a09cc2c1f21137bd37864c1fff77c528) |
+| ⑤ 实验室1 登记 | Sepolia | registerLab | `0xca7ac95a21ed02995dbcd582f96de7086d623533e5fb7db382d2885951a3790c` | [Etherscan](https://sepolia.etherscan.io/tx/0xca7ac95a21ed02995dbcd582f96de7086d623533e5fb7db382d2885951a3790c) |
+| ⑤ 实验室2 登记 | Sepolia | registerLab | `0xed769368bcc39145639a4c36e5bc4067345f61e1f046c3fe280d5c2f5e0d2700` | [Etherscan](https://sepolia.etherscan.io/tx/0xed769368bcc39145639a4c36e5bc4067345f61e1f046c3fe280d5c2f5e0d2700) |
+
+## 交易哈希（两轮真链演示）
+
+> 2026-12-01 两轮「大连海水复检」真实成功案例：均为全项档 0.0003 ETH，按时交报告、赏金打给中签实验室。下面每笔哈希都可点开查看；同一笔交易同时触发 `ReportSubmitted` 和 `Paid`，所以两行哈希相同。
+
+| 步骤 | 链 | case #1（实验室2 中签） | case #2 |
+|---|---|---|---|
+| 发起 `CaseCreated` | Sepolia | [`0x0856b6d5…e1b0a3`](https://sepolia.etherscan.io/tx/0x0856b6d563c7556f361cb57f913a055cb907bb6a3cc72e5758232c134ee1b0a3) | [`0xb85295d6…869c811`](https://sepolia.etherscan.io/tx/0xb85295d66dd589cade380831947b827d6099e677d4d8585bd7872eb08869c811) |
+| 凑满 `Funded` | Sepolia | [`0x4d7a8ecb…80e7`](https://sepolia.etherscan.io/tx/0x4d7a8ecb3068b9a79fd52803ca90b55850682887859d83ea8d12c65ec97b80e7) | [`0x4e712a74…4104c8`](https://sepolia.etherscan.io/tx/0x4e712a745fcc826824f9c11819e1d9e3afd9d847df0319ec38fe4e08044104c8) |
+| Reactive `react()` | Lasna | [`0xb57f4366…56a549`](https://lasna.reactscan.net/tx/0xb57f43661187702ac166e2a7628546fbbf6dc89c37e7e6afa098c2580a56a549) | [`0x8f01872d…273ad9`](https://lasna.reactscan.net/tx/0x8f01872d333c2cfaa714625968e6f5aeed04d1a77d138a92fbad6992be273ad9) |
+| 抽签 `Drawn` | Sepolia | [`0x38129857…fe4349c`](https://sepolia.etherscan.io/tx/0x3812985710ddc291c8158f7aa1c7e6c6ac7f2ce73903ef8a0a571a635fe4349c) | [`0x13ad9cf1…d70c56d`](https://sepolia.etherscan.io/tx/0x13ad9cf1170c2b18043411586a62cc086e2de1ccdf81bb6d5e4b94857d70c56d) |
+| 已送达 `Shipped` | Sepolia | [`0x985ac6d9…2a9964`](https://sepolia.etherscan.io/tx/0x985ac6d9ba090767f675b5d29953475429481006f2835190b5172810512a9964) | [`0x42324053…894a3ee`](https://sepolia.etherscan.io/tx/0x42324053a0631bb2d7839cc86830adf133b42243249e6f436fb962528894a3ee) |
+| 已接收 `Received` | Sepolia | [`0x0f80454a…e8721d`](https://sepolia.etherscan.io/tx/0x0f80454aaf1adf2590efbd34f684ab1234a2e871121f290fb032f5085ae8721d) | [`0x790b7e73…444ec`](https://sepolia.etherscan.io/tx/0x790b7e730daaea50f34c722d86a2c9c971035877f8806633b9614f354af444ec) |
+| 交报告 + 打款 `ReportSubmitted` / `Paid` | Sepolia | [`0xb6f0a075…92076d60`](https://sepolia.etherscan.io/tx/0xb6f0a07503e502089b1fb15885c4d01e3491daa03b9835bd862e69ba92076d60) | [`0xbcf6a917…c71757`](https://sepolia.etherscan.io/tx/0xbcf6a917813bd496ff497810a258130266fdc1e96d9eec4f66da1902c8b71757) |
 
 ## 演示视频
 

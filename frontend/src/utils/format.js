@@ -13,7 +13,9 @@ export function formatEth(value) {
 
 export function shortenAddress(address) {
   if (!address) return '—'
-  return `${address.slice(0, 6)}…${address.slice(-4)}`
+  const text = String(address)
+  if (!text.startsWith('0x') || text.length <= 12) return text
+  return `${text.slice(0, 6)}…${text.slice(-4)}`
 }
 
 export function formatMMSS(ms) {
@@ -25,7 +27,10 @@ export function formatMMSS(ms) {
 
 export function formatTime(timestamp) {
   if (!timestamp) return ''
-  return new Date(timestamp).toLocaleTimeString('zh-CN', {
+  const lang = typeof document !== 'undefined' && String(document.documentElement.lang || '').startsWith('en')
+    ? 'en-GB'
+    : 'zh-CN'
+  return new Date(timestamp).toLocaleTimeString(lang, {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',

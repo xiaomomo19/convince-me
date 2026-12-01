@@ -21,10 +21,10 @@ export function ReportCard({ caseData, selectable = false }) {
   return (
     <article
       className={`card report-card ${selectable ? 'is-selectable' : ''} ${selected ? 'is-selected' : ''}`}
-      onClick={selectable ? undefined : openDetail}
-      role={selectable ? undefined : 'button'}
-      tabIndex={selectable ? undefined : 0}
-      onKeyDown={selectable ? undefined : (event) => { if (event.key === 'Enter') openDetail() }}
+      onClick={openDetail}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => { if (event.key === 'Enter') openDetail() }}
     >
       <div className="report-head">
         <div>
@@ -71,7 +71,9 @@ export function ReportCard({ caseData, selectable = false }) {
               </tbody>
             </table>
           )}
-          <div className="report-conclusion"><strong>{t('report.conclusion')}</strong>{caseData.report.conclusion}</div>
+          {!caseData.report.local && caseData.report.conclusion && (
+            <div className="report-conclusion"><strong>{t('report.conclusion')}</strong>{caseData.report.conclusion}</div>
+          )}
           <div className="report-local-note">{t('report.localNote')}</div>
         </>
       ) : (
@@ -82,7 +84,9 @@ export function ReportCard({ caseData, selectable = false }) {
         <span>{t('report.fingerprint')}</span>
         <span className="mono truncate" title={caseData.reportHash}>{caseData.reportHash}</span>
       </div>
-      {!selectable && <div className="report-open">{t('report.open')}</div>}
+      <button type="button" className="report-open" onClick={(event) => { event.stopPropagation(); openDetail() }}>
+        {t('report.open')}
+      </button>
     </article>
   )
 }

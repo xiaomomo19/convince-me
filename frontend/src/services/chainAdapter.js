@@ -18,8 +18,15 @@ import {
   caseEventAbi,
 } from './chainConfig.js'
 import { PHASE } from '../mock/phases.js'
+import { i18nError } from '../i18n/messages.js'
 import { EVENT_TYPE } from '../mock/eventTemplates.js'
 import { shortenAddress, formatEth } from '../utils/format.js'
+import { syncChainClock } from './clock.js'
+
+// 与 CaseLedger / DrawReactive 的窗口常量一致。倒计时和超时门禁都以链上时间戳为准，
+// 不再用「本机时钟 + 前端写死时长」，避免本机时钟快几秒就提前显示 00:00。
+const SHIP_WINDOW_MS = 2 * 60 * 1000
+const RECEIVE_WINDOW_MS = 2 * 60 * 1000
 
 const REPORT_KEY = (hash) => `convince-me:report:${String(hash).toLowerCase()}`
 
@@ -126,6 +133,15 @@ function phaseStart(phase, f, r) {
   return null
 }
 
+// 当前段的链上绝对截止时刻（ms）。合约判定超时的依据就是这个值：
+// 段① fundedAt + SHIP_WINDOW；段② shippedAt + RECEIVE_WINDOW；段③ r.deadline。
+function phaseDeadline(phase, f, r) {
+  if (phase === PHASE.AWAIT_SHIP) return num(f.fundedAt) * 1000 + SHIP_WINDOW_MS
+  if (phase === PHASE.AWAIT_RECEIVE) return num(r.shippedAt) * 1000 + RECEIVE_WINDOW_MS
+  if (phase === PHASE.AWAIT_REPORT) return num(r.deadline) * 1000 || null
+  return null
+}
+
 function buildResult(f, r, funders, contributions, labIds, stakeEth) {
   if (f.paid) {
     return {
@@ -147,6 +163,11 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
   if (!f.refunded) return null
 
   const raised = ether(f.raised)
+  const noLab = isZeroAddr(r.lab)
+  // 段①：发起人还没点「已送达」（shippedAt == 0）就超时 → 全额退款、谁都不罚。
+  // 与 CaseLedger.onTimeout 的口径一致：罚不罚只看 shippedAt，不看当前 phase。
+  const noShip = !noLab && !num(r.shippedAt)
+  const slash = !noLab && !noShip
   const flows = funders.map((funder, index) => ({
     fromKey: 'flow.pool',
     from: '赏金池',
@@ -156,7 +177,7 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
     labelKey: 'flow.refund',
     label: '赏金原路退回（按出资额）',
   }))
-  if (!isZeroAddr(r.lab) && raised > 0) {
+  if (slash && raised > 0) {
     funders.forEach((funder, index) => {
       const share = (stakeEth * ether(contributions[index])) / raised
       if (share > 0) {
@@ -174,9 +195,9 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
   }
   return {
     type: 'refund',
-    reason: isZeroAddr(r.lab) ? 'no_lab' : 'timeout',
-    titleKey: isZeroAddr(r.lab) ? 'result.noLab' : 'result.timeout',
-    title: isZeroAddr(r.lab) ? '无人接单 · 全额退款' : '超时退款 · 押金已罚没',
+    reason: noLab ? 'no_lab' : (noShip ? 'phase1_timeout' : 'phase3_timeout'),
+    titleKey: noLab ? 'result.noLab' : (noShip ? 'result.noShip' : 'result.timeout'),
+    title: noLab ? '无人接单 · 全额退款' : (noShip ? '发起人未送达 · 全额退款，谁都不罚' : '超时退款 · 押金已罚没'),
     flows,
   }
 }
@@ -194,12 +215,12 @@ function mapCase(f, r, funders, contributions, labIds, stakeEth) {
         local: true,
       }
     : null
-  const lab = addr(r.lab)
+  const lab = addr(r.lab ?? r[2])
   const caseId = num(f.id)
 
   return {
     id: caseId,
-    subject: f.subject || `复检标的 #${caseId}`,
+    subject: f.subject || `验证标的 #${caseId}`,
     subjectHash: f.subjectHash,
     subjectId: `sub-${String(f.subjectHash).slice(2, 14)}`,
     round: 1,
@@ -220,6 +241,8 @@ function mapCase(f, r, funders, contributions, labIds, stakeEth) {
     report,
     phase,
     phaseStartedAt: phaseStart(phase, f, r),
+    // 优先用链上截止时刻做倒计时/门禁；mock 模式没有这个字段，仍走 phaseStartedAt + 写死时长。
+    phaseDeadline: phaseDeadline(phase, f, r),
     deadline: num(r.deadline) * 1000 || null,
     drawnAt: num(r.drawnAt) * 1000 || null,
     createdAt: num(f.fundedAt) * 1000 || num(f.snapshotBlock) || 0,
@@ -299,12 +322,15 @@ export async function refresh() {
 
   refreshPromise = (async () => {
     try {
-      const [nextId, labLength, stakeAmount, latest] = await Promise.all([
+      const [nextId, labLength, stakeAmount, latest, latestBlock] = await Promise.all([
         publicClient.readContract({ address: FUNDING_ADDR, abi: fundingAbi, functionName: 'nextCaseId' }),
         publicClient.readContract({ address: LEDGER_ADDR, abi: ledgerAbi, functionName: 'labLength' }),
         publicClient.readContract({ address: FUNDING_ADDR, abi: fundingAbi, functionName: 'stakeAmount' }),
         publicClient.getBlockNumber(),
+        publicClient.getBlock(),
       ])
+      // 用最新块的打包时刻校准本机时钟：倒计时和「是否已超时」都按链上时间走。
+      syncChainClock(num(latestBlock.timestamp) * 1000)
 
       const labRows = await Promise.all(
         Array.from({ length: num(labLength) }, (_, index) =>
@@ -395,6 +421,7 @@ export async function refresh() {
           at: timeByBlock.get(log.blockNumber) || 0,
           txHash: log.transactionHash,
           blockNumber: num(log.blockNumber),
+          labAddress: log.args?.lab ? addr(log.args.lab) : null,
         })
       })
       Object.values(casesById).forEach((item) => {
@@ -402,6 +429,13 @@ export async function refresh() {
         item.eventIndex = item.events.length
         const created = item.events.find((event) => event.type === EVENT_TYPE.CASE_CREATED)
         if (created?.at) item.createdAt = created.at
+        if (!item.drawnLabId) {
+          const drawn = item.events.find((event) => event.labAddress && !isZeroAddr(event.labAddress))
+          if (drawn) {
+            item.drawnLabId = drawn.labAddress
+            item.drawnLabLabel = labelFor(drawn.labAddress, labIds)
+          }
+        }
       })
 
       patch({
@@ -424,18 +458,18 @@ export async function refresh() {
 }
 
 export async function connect() {
-  if (!isChainMode) throw new Error('数据源未配置为 chain，请检查 frontend/.env。')
+  if (!isChainMode) throw i18nError('error.notChain')
   const provider = getProvider()
-  if (!provider) throw new Error('没有检测到 MetaMask，请先安装浏览器插件并解锁。')
+  if (!provider) throw i18nError('error.noMetaMask')
 
   const accounts = await provider.request({ method: 'eth_requestAccounts' })
-  if (!accounts?.length) throw new Error('MetaMask 里没有可用账户。')
+  if (!accounts?.length) throw i18nError('error.noAccount')
   const chainId = await provider.request({ method: 'eth_chainId' })
   if (Number(chainId) !== CHAIN_ID) {
     try {
       await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN_ID_HEX }] })
     } catch (error) {
-      throw new Error(`请把 MetaMask 切换到 Sepolia（链 ID ${CHAIN_ID}）后重试。`)
+      throw i18nError('error.wrongChain', { id: CHAIN_ID })
     }
   }
   setIdentity(accounts[0])
@@ -449,15 +483,15 @@ export function disconnect() {
 }
 
 export async function dispatch(action) {
-  if (!isChainMode) throw new Error('当前不是真链数据源。')
-  if (!snapshot.identityId) throw new Error('请先连接 MetaMask。')
+  if (!isChainMode) throw i18nError('error.notRealChain')
+  if (!snapshot.identityId) throw i18nError('error.connectFirst')
   const wallet = getWalletClient()
   const account = snapshot.identityId
   let hash
 
   switch (action.type) {
     case 'CREATE': {
-      if (!action.subject?.trim()) throw new Error('先填写检测标的。')
+      if (!action.subject?.trim()) throw i18nError('error.needSubject')
       hash = await wallet.writeContract({
         address: FUNDING_ADDR,
         abi: fundingAbi,
@@ -469,7 +503,7 @@ export async function dispatch(action) {
     }
     case 'FUND': {
       const value = parseEther(String(action.amountEth || 0))
-      if (value <= 0n) throw new Error('出资数额必须大于 0。')
+      if (value <= 0n) throw i18nError('error.fundPositive')
       hash = await wallet.writeContract({
         address: FUNDING_ADDR,
         abi: fundingAbi,
@@ -503,7 +537,7 @@ export async function dispatch(action) {
     case 'SUBMIT_REPORT': {
       const reportHash = action.reportHash
       if (!isHex(reportHash, { size: 32 })) {
-        throw new Error('报告指纹必须是 0x 开头、64 位十六进制的 32 字节哈希。')
+        throw i18nError('error.badHash')
       }
       if (action.reportText) writeLocalReport(reportHash, action.reportText)
       hash = await wallet.writeContract({
@@ -516,7 +550,7 @@ export async function dispatch(action) {
       break
     }
     default:
-      throw new Error(`适配层不处理动作 ${action.type}`)
+      throw i18nError('error.badAction', { type: action.type })
   }
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash })

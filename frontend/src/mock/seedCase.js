@@ -9,12 +9,12 @@ const HOUR = 3600 * 1000
 
 // 标的编号：同一个标的可以被复检多轮，每轮是一个活动。
 export const SUBJECTS = {
-  'sub-dalian': '大连海水复检',
-  'sub-river': '某河口水质复检',
+  'sub-dalian': '大连海水',
+  'sub-river': '某河口水质',
   'sub-lake': '某湖水重金属筛查',
   'sub-sea': '某海域微塑料调查',
-  'sub-factory': '某工厂排放复检',
-  'sub-soil': '某厂区土壤复检',
+  'sub-factory': '某工厂排放',
+  'sub-soil': '某厂区土壤',
 }
 
 // 每次调用返回全新对象树，保证重置后是干净状态。
@@ -32,8 +32,8 @@ export function makeEvent(type, actorId, detail, eventIndex) {
 function baseCase(overrides) {
   return {
     id: 1,
-    subject: '大连海水复检',
-    subjectHash: pseudoHash('大连海水复检'),
+    subject: '大连海水',
+    subjectHash: pseudoHash('大连海水'),
     subjectId: 'sub-dalian',
     round: 1,
     tier: DEFAULT_TIER,
@@ -109,9 +109,9 @@ export function makeReverifyCase(previous, id, round, otherLabId) {
       createdAt: Date.now(),
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, previous.creatorId, `${previous.subject} · 第 ${round} 轮再次发起验证`],
-      [EVENT_TYPE.FUNDED, previous.creatorId, `复检资金已就位，累计 ${formatEth(previous.targetEth)}`],
-      [EVENT_TYPE.DRAWN, 'system', `抽签完成，中签实验室：${otherLabId === 'lab1' ? '实验室 1' : '实验室 2'}`],
+      [EVENT_TYPE.CASE_CREATED, previous.creatorId, { key: 'detail.reverifyOpen', vars: { subject: previous.subject, round } }],
+      [EVENT_TYPE.FUNDED, previous.creatorId, { key: 'detail.fundsReady', vars: { amount: formatEth(previous.targetEth) } }],
+      [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: otherLabId === 'lab1' ? '实验室 1' : '实验室 2' } }],
     ],
   )
 }
@@ -119,12 +119,12 @@ export function makeReverifyCase(previous, id, round, otherLabId) {
 export function seedCases() {
   const now = Date.now()
 
-  // 主单：大连海水复检。发起人身份点「发起 case」后走完整三段。
+  // 主单：大连海水。发起人身份点「发起 case」后走完整三段。
   const primary = baseCase({
     id: 1,
     fullFlow: true,
-    subject: '大连海水复检',
-    subjectHash: pseudoHash('大连海水复检'),
+    subject: '大连海水',
+    subjectHash: pseudoHash('大连海水'),
     subjectId: 'sub-dalian',
     round: 1,
   })
@@ -133,8 +133,8 @@ export function seedCases() {
   const river = withEvents(
     baseCase({
       id: 2,
-      subject: '某河口水质复检',
-      subjectHash: pseudoHash('某河口水质复检'),
+      subject: '某河口水质',
+      subjectHash: pseudoHash('某河口水质'),
       subjectId: 'sub-river',
       round: 1,
       creatorId: 'lab1',
@@ -149,27 +149,29 @@ export function seedCases() {
       drawnLabId: 'lab2',
       phase: PHASE.ENDED_SUCCESS,
       createdAt: now - 72 * HOUR,
-      reportHash: pseudoHash('某河口水质复检-第1轮-报告全文'),
+      reportHash: pseudoHash('某河口水质-第1轮-报告全文'),
       report: {
-        summary: '针对河口断面水样做复检，重点核对总氮、总磷与溶解氧三项指标。',
+        summary: '针对河口断面水样做检测，重点核对总氮、总磷与溶解氧三项指标。',
         items: [
           { name: '总氮', result: '1.8 mg/L', standard: '≤ 2.0 mg/L', pass: true },
           { name: '总磷', result: '0.18 mg/L', standard: '≤ 0.2 mg/L', pass: true },
           { name: '溶解氧', result: '5.6 mg/L', standard: '≥ 5.0 mg/L', pass: true },
         ],
-        conclusion: '本次复检三项指标均在限值内，原报告结论成立。',
+        conclusion: '本次检测三项指标均在限值内，原报告结论成立。',
       },
       result: {
         type: 'payout',
         reason: 'report_submitted',
+        titleKey: 'result.payout',
+        titleKey: 'result.payout',
         title: '报告已提交 · 赏金已发放',
-        flows: [{ from: '赏金池', to: 'lab2', amountEth: 0.0003, label: '赏金自动打给中签实验室' }],
+        flows: [{ fromKey: 'flow.pool', from: '赏金池', to: 'lab2', amountEth: 0.0003, labelKey: 'flow.payoutToLab', label: '赏金自动打给中签实验室' }],
       },
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, 'lab1', '某河口水质复检 · 全项复检 0.0003 ETH'],
-      [EVENT_TYPE.DRAWN, 'system', '抽签完成，中签实验室：实验室 2'],
-      [EVENT_TYPE.REPORT_SUBMITTED, 'lab2', '报告指纹已提交；赏金 0.0003 ETH 已发放'],
+      [EVENT_TYPE.CASE_CREATED, 'lab1', { key: 'detail.created', vars: { subject: '某河口水质', tier: 2, amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: '实验室 2' } }],
+      [EVENT_TYPE.REPORT_SUBMITTED, 'lab2', { key: 'detail.reportPaid', vars: { amount: '0.0003 ETH' } }],
     ],
   )
 
@@ -177,8 +179,8 @@ export function seedCases() {
   const river2 = withEvents(
     baseCase({
       id: 7,
-      subject: '某河口水质复检',
-      subjectHash: pseudoHash('某河口水质复检'),
+      subject: '某河口水质',
+      subjectHash: pseudoHash('某河口水质'),
       subjectId: 'sub-river',
       round: 2,
       creatorId: 'lab2',
@@ -193,7 +195,7 @@ export function seedCases() {
       drawnLabId: 'lab1',
       phase: PHASE.ENDED_SUCCESS,
       createdAt: now - 30 * HOUR,
-      reportHash: pseudoHash('某河口水质复检-第2轮-报告全文'),
+      reportHash: pseudoHash('某河口水质-第2轮-报告全文'),
       report: {
         summary: '另一家实验室对同一河口断面独立复检，核对总氮、总磷与溶解氧。',
         items: [
@@ -206,15 +208,16 @@ export function seedCases() {
       result: {
         type: 'payout',
         reason: 'report_submitted',
+        titleKey: 'result.payout',
         title: '报告已提交 · 赏金已发放',
-        flows: [{ from: '赏金池', to: 'lab1', amountEth: 0.0003, label: '赏金自动打给中签实验室' }],
+        flows: [{ fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.0003, labelKey: 'flow.payoutToLab', label: '赏金自动打给中签实验室' }],
       },
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, 'lab2', '某河口水质复检 · 第 2 轮再次发起验证'],
-      [EVENT_TYPE.FUNDED, 'lab2', '复检资金已就位，累计 0.0003 ETH'],
-      [EVENT_TYPE.DRAWN, 'system', '抽签完成，中签实验室：实验室 1'],
-      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', '报告指纹已提交；赏金 0.0003 ETH 已发放'],
+      [EVENT_TYPE.CASE_CREATED, 'lab2', { key: 'detail.reverifyOpen', vars: { subject: '某河口水质', round: 2 } }],
+      [EVENT_TYPE.FUNDED, 'lab2', { key: 'detail.fundsReady', vars: { amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: '实验室 1' } }],
+      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', { key: 'detail.reportPaid', vars: { amount: '0.0003 ETH' } }],
     ],
   )
 
@@ -235,8 +238,8 @@ export function seedCases() {
       createdAt: now - 5 * HOUR,
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, 'lab2', '某湖水重金属筛查 · 全项复检 0.0003 ETH'],
-      [EVENT_TYPE.FUNDED, 'creator', '出资 0.0001 ETH，累计 0.0001 ETH'],
+      [EVENT_TYPE.CASE_CREATED, 'lab2', { key: 'detail.created', vars: { subject: '某湖水重金属筛查', tier: 2, amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.FUNDED, 'creator', { key: 'detail.contrib', vars: { amount: '0.0001 ETH', total: '0.0001 ETH' } }],
     ],
   )
 
@@ -256,8 +259,8 @@ export function seedCases() {
       createdAt: now - 2 * HOUR,
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, 'lab1', '某海域微塑料调查 · 常规复检 0.0002 ETH'],
-      [EVENT_TYPE.FUNDED, 'lab2', '出资 0.0001 ETH，累计 0.0001 ETH'],
+      [EVENT_TYPE.CASE_CREATED, 'lab1', { key: 'detail.created', vars: { subject: '某海域微塑料调查', tier: 1, amount: '0.0002 ETH' } }],
+      [EVENT_TYPE.FUNDED, 'lab2', { key: 'detail.contrib', vars: { amount: '0.0001 ETH', total: '0.0001 ETH' } }],
     ],
   )
 
@@ -265,8 +268,8 @@ export function seedCases() {
   const factory = withEvents(
     baseCase({
       id: 5,
-      subject: '某工厂排放复检',
-      subjectHash: pseudoHash('某工厂排放复检'),
+      subject: '某工厂排放',
+      subjectHash: pseudoHash('某工厂排放'),
       subjectId: 'sub-factory',
       round: 1,
       creatorId: 'lab2',
@@ -283,19 +286,20 @@ export function seedCases() {
       result: {
         type: 'refund',
         reason: 'phase3_timeout',
+        titleKey: 'result.timeout',
         title: '超时退款 · 押金已罚没',
         flows: [
-          { from: '赏金池', to: 'lab1', amountEth: 0.0001, label: '赏金原路退回' },
-          { from: '赏金池', to: 'creator', amountEth: 0.0002, label: '赏金原路退回' },
-          { from: '押金', to: 'lab1', amountEth: 0.0001, label: '押金罚没分给出资人' },
-          { from: '押金', to: 'creator', amountEth: 0.0002, label: '押金罚没分给出资人' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.0001, labelKey: 'flow.refund', label: '赏金原路退回' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'creator', amountEth: 0.0002, labelKey: 'flow.refund', label: '赏金原路退回' },
+          { fromKey: 'flow.stake', from: '押金', to: 'lab1', amountEth: 0.0001, labelKey: 'flow.slash', label: '押金罚没分给出资人' },
+          { fromKey: 'flow.stake', from: '押金', to: 'creator', amountEth: 0.0002, labelKey: 'flow.slash', label: '押金罚没分给出资人' },
         ],
       },
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, 'lab2', '某工厂排放复检 · 全项复检 0.0003 ETH'],
-      [EVENT_TYPE.TIMED_OUT, 'system', '③段超时：Cron 回调账本'],
-      [EVENT_TYPE.REFUNDED, 'system', '赏金 0.0003 ETH 原路退回出资人'],
+      [EVENT_TYPE.CASE_CREATED, 'lab2', { key: 'detail.created', vars: { subject: '某工厂排放', tier: 2, amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.TIMED_OUT, 'system', { key: 'detail.stage3Timeout' }],
+      [EVENT_TYPE.REFUNDED, 'system', { key: 'detail.refunded', vars: { amount: '0.0003 ETH' } }],
     ],
   )
 
@@ -303,8 +307,8 @@ export function seedCases() {
   const soil = withEvents(
     baseCase({
       id: 6,
-      subject: '某厂区土壤复检',
-      subjectHash: pseudoHash('某厂区土壤复检'),
+      subject: '某厂区土壤',
+      subjectHash: pseudoHash('某厂区土壤'),
       subjectId: 'sub-soil',
       round: 1,
       creatorId: 'creator',
@@ -318,27 +322,28 @@ export function seedCases() {
       drawnLabId: 'lab1',
       phase: PHASE.ENDED_SUCCESS,
       createdAt: now - 36 * HOUR,
-      reportHash: pseudoHash('某厂区土壤复检-报告全文'),
+      reportHash: pseudoHash('某厂区土壤-报告全文'),
       report: {
-        summary: '对厂区周边环境土壤采样，复检重金属与酸碱度，核对原报告是否漏项。',
+        summary: '对厂区周边环境土壤采样，检测重金属与酸碱度，核对原报告是否漏项。',
         items: [
           { name: '铅', result: '82 mg/kg', standard: '≤ 100 mg/kg', pass: true },
           { name: '镉', result: '0.9 mg/kg', standard: '≤ 0.8 mg/kg', pass: false },
           { name: 'pH', result: '6.7', standard: '6.5–8.5', pass: true },
         ],
-        conclusion: '镉超标，原报告结论需要修正；复检发现的问题已写入报告全文。',
+        conclusion: '镉超标，原报告结论需要修正；检测发现的问题已写入报告全文。',
       },
       result: {
         type: 'payout',
         reason: 'report_submitted',
+        titleKey: 'result.payout',
         title: '报告已提交 · 赏金已发放',
-        flows: [{ from: '赏金池', to: 'lab1', amountEth: 0.0003, label: '赏金自动打给中签实验室' }],
+        flows: [{ fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.0003, labelKey: 'flow.payoutToLab', label: '赏金自动打给中签实验室' }],
       },
     }),
     [
-      [EVENT_TYPE.CASE_CREATED, 'creator', '某厂区土壤复检 · 全项复检 0.0003 ETH'],
-      [EVENT_TYPE.DRAWN, 'system', '抽签完成，中签实验室：实验室 1'],
-      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', '报告指纹已提交；赏金 0.0003 ETH 已发放'],
+      [EVENT_TYPE.CASE_CREATED, 'creator', { key: 'detail.created', vars: { subject: '某厂区土壤', tier: 2, amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: '实验室 1' } }],
+      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', { key: 'detail.reportPaid', vars: { amount: '0.0003 ETH' } }],
     ],
   )
 

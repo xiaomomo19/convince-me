@@ -99,11 +99,12 @@ export function ActivitiesView() {
       {demo && <div className="demo-hint">{t('demo.hint')}</div>}
       {demo && <IdentitySwitcher />}
 
-      <section className="card create-card">
-        <div className="card-heading">
+      <section className="create-card">
+        <header className="create-card-head">
+          <p className="create-kicker">{t(demo ? 'activities.onchainDemo' : 'activities.onchain')}</p>
           <h2>{t('activities.create')}</h2>
-          <span className="chip chip-soft">{t(demo ? 'activities.onchainDemo' : 'activities.onchain')}</span>
-        </div>
+          <span className="create-index" aria-hidden="true">OPEN</span>
+        </header>
         <div className="create-row">
           <label className="create-field">
             <span>{t('activities.subject')}</span>
@@ -120,7 +121,7 @@ export function ActivitiesView() {
           </div>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary create-go"
             onClick={create}
             disabled={!state.walletConnected || !subject.trim()}
           >
@@ -129,7 +130,7 @@ export function ActivitiesView() {
               : t('activities.connectFirst')}
           </button>
         </div>
-        <small className="muted">{t(demo ? 'activities.tierNoteDemo' : 'activities.tierNote')}</small>
+        <small className="create-note">{t(demo ? 'activities.tierNoteDemo' : 'activities.tierNote')}</small>
       </section>
 
       <section className="section-block">

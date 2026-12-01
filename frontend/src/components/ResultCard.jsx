@@ -1,16 +1,20 @@
 import { formatEth } from '../utils/format.js'
 import { displayName } from '../utils/identity.js'
 import { PHASE } from '../mock/phases.js'
+import { ACTION } from '../state/demoReducer.js'
+import { useDemo } from '../state/DemoContext.jsx'
 import { useI18n } from '../i18n/LocaleContext.jsx'
 
 export function ResultCard({ caseData }) {
   const { t, name, msg } = useI18n()
+  const { dispatch } = useDemo()
   const ended = caseData.phase === PHASE.ENDED_SUCCESS || caseData.phase === PHASE.ENDED_REFUND
   if (!ended || !caseData.result) return null
 
   const { result } = caseData
   const isRefund = result.type === 'refund'
   const title = result.titleKey ? t(result.titleKey) : msg(result.title)
+  const canOpenReport = !isRefund && Boolean(caseData.reportHash)
 
   return (
     <section className={`card result-card ${isRefund ? 'result-refund' : 'result-success'}`}>
@@ -33,6 +37,16 @@ export function ResultCard({ caseData }) {
           </div>
         ))}
       </div>
+
+      {canOpenReport && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm result-report-btn"
+          onClick={() => dispatch({ type: ACTION.OPEN_REPORT, reportCaseId: caseData.id })}
+        >
+          {t('result.viewReport')}
+        </button>
+      )}
     </section>
   )
 }

@@ -17,6 +17,7 @@ import {
 import { seedCases, SUBJECTS } from './seedCase.js'
 import { EVENT_TYPE } from './eventTemplates.js'
 import { pseudoHash } from '../utils/pseudoTx.js'
+import { i18nError } from '../i18n/messages.js'
 
 const LABELS = {
   creator: '发起人',
@@ -38,6 +39,9 @@ function normalize(caseData) {
   return {
     ...caseData,
     labIds: LAB_POOL,
+    drawnLabLabel: caseData.drawnLabId
+      ? (caseData.drawnLabLabel || labLabel(caseData.drawnLabId))
+      : (caseData.drawnLabLabel || null),
     events: (caseData.events || []).map((event) => ({
       ...event,
       actorLabel: event.actorLabel || labLabel(event.actorId),
@@ -72,7 +76,7 @@ export function createInitialState(now = Date.now()) {
     type: EVENT_TYPE.CASE_CREATED,
     actorId: 'creator',
     actorLabel: labLabel('creator'),
-    detail: '大连海水复检 · 第 1 轮发起，等待凑钱',
+    detail: { key: 'detail.seedWait', vars: { subject: '大连海水', round: 1 } },
     at: now,
     txHash: txHash('demo-seed-1'),
     blockNumber: 1,
@@ -141,11 +145,11 @@ function commit(state, caseId, patch, entries, now) {
 
 function settlementTotal(state, amount) {
   if (amount > MAX_PAYOUT_ETH + 1e-12) {
-    throw new Error(`单笔结算 ${amount.toFixed(4)} ETH 超过合约上限 ${MAX_PAYOUT_ETH.toFixed(4)} ETH。`)
+    throw i18nError('error.payoutCap', { amount: amount.toFixed(4), max: MAX_PAYOUT_ETH.toFixed(4) })
   }
   const total = money((state.totalSettledEth || 0) + amount)
   if (total > MAX_TOTAL_SETTLED_ETH + 1e-12) {
-    throw new Error(`累计结算超过合约上限 ${MAX_TOTAL_SETTLED_ETH.toFixed(4)} ETH，合约会 reject 这次结算。`)
+    throw i18nError('error.totalCap', { max: MAX_TOTAL_SETTLED_ETH.toFixed(4) })
   }
   return total
 }
@@ -184,6 +188,7 @@ function refundResult(caseData, slash, reason) {
   return {
     type: 'refund',
     reason,
+    titleKey: slash ? 'result.timeout' : 'result.noShip',
     title: slash ? '超时退款 · 押金已罚没' : '发起人未送达 · 全额退款，谁都不罚',
     flows: refundFlows(caseData, slash),
   }
@@ -193,6 +198,7 @@ function payoutResult(caseData) {
   return {
     type: 'payout',
     reason: 'report_submitted',
+    titleKey: 'result.payout',
     title: '报告已提交 · 赏金已发放',
     flows: [{
       fromKey: 'flow.pool',
@@ -207,11 +213,11 @@ function payoutResult(caseData) {
 }
 
 function createCase(state, action, now) {
-  if (!state.walletConnected) throw new Error('先选一个演示身份。')
-  const subject = String(action.subject || '').trim() || '大连海水复检'
+  if (!state.walletConnected) throw i18nError('error.pickIdentity')
+  const subject = String(action.subject || '').trim() || '大连海水'
   const tier = Number(action.tier ?? DEFAULT_TIER)
   const tierRow = TIERS.find((item) => item.tier === tier)
-  if (!tierRow) throw new Error('档位只能是 0 / 1 / 2（合约 TIER_COUNT=4，演示档 3 与全项同价）。')
+  if (!tierRow) throw i18nError('error.badTier')
 
   const id = state.nextCaseId
   const subjectHash = txHash(subject)
@@ -256,7 +262,7 @@ function createCase(state, action, now) {
     state: commit(withCase, id, {}, [[
       EVENT_TYPE.CASE_CREATED,
       state.identityId,
-      `${subject} · 第 ${round} 轮发起，档位金额 ${tierRow.amountEth.toFixed(4)} ETH`,
+      { key: 'detail.demoOpened', vars: { subject, round, amount: tierRow.amountEth.toFixed(4) } },
     ]], now),
     hash: txHash(`demo-create-${id}-${now}`),
   }
@@ -264,15 +270,15 @@ function createCase(state, action, now) {
 
 function fundCase(state, action, now) {
   const caseData = state.cases[action.caseId]
-  if (!caseData) throw new Error('case 不存在。')
-  if (caseData.phase !== PHASE.FUNDING) throw new Error('这一单已凑满或已结束，不能再出资。')
+  if (!caseData) throw i18nError('error.noCase')
+  if (caseData.phase !== PHASE.FUNDING) throw i18nError('error.notFunding')
   const amount = Number(action.amountEth || 0)
-  if (!(amount > 0)) throw new Error('出资数额必须大于 0。')
+  if (!(amount > 0)) throw i18nError('error.fundPositive')
 
   // 对齐 CaseFunding.fund：msg.value > target - raised 就 revert（不允许超募）。
   const remaining = money(caseData.targetEth - caseData.raisedEth)
   if (amount > remaining + 1e-12) {
-    throw new Error(`不能超募：最多还能出 ${remaining.toFixed(4)} ETH，合约会 revert。`)
+    throw i18nError('error.overFund', { amount: remaining.toFixed(4) })
   }
 
   const raised = money(caseData.raisedEth + amount)
@@ -285,7 +291,7 @@ function fundCase(state, action, now) {
   const entries = [[
     EVENT_TYPE.FUNDED,
     state.identityId,
-    `出资 ${amount.toFixed(4)} ETH，累计 ${raised.toFixed(4)} / ${caseData.targetEth.toFixed(4)} ETH`,
+    { key: 'detail.demoFunded', vars: { amount: amount.toFixed(4), raised: raised.toFixed(4), target: caseData.targetEth.toFixed(4) } },
   ]]
 
   if (raised >= caseData.targetEth - 1e-12) {
@@ -305,7 +311,7 @@ function fundCase(state, action, now) {
     entries.push([
       EVENT_TYPE.DRAWN,
       'system',
-      `凑满 ${caseData.targetEth.toFixed(4)} ETH，Reactive 抽签完成，中签：${labLabel(lab)}；第①段 2 分钟开始`,
+      { key: 'detail.demoDrawn', vars: { amount: caseData.targetEth.toFixed(4), lab: labLabel(lab) } },
     ])
   }
 
@@ -317,44 +323,44 @@ function fundCase(state, action, now) {
 
 function markShipped(state, action, now) {
   const caseData = state.cases[action.caseId]
-  if (!caseData) throw new Error('case 不存在。')
-  if (caseData.phase !== PHASE.AWAIT_SHIP) throw new Error('当前不在第①段，不能重复点「已送达」。')
-  if (state.identityId !== caseData.creatorId) throw new Error('只有发起人能点「已送达」（合约 NotCreator）。')
+  if (!caseData) throw i18nError('error.noCase')
+  if (caseData.phase !== PHASE.AWAIT_SHIP) throw i18nError('error.notShip')
+  if (state.identityId !== caseData.creatorId) throw i18nError('error.notCreator')
   return {
     state: commit(state, caseData.id, {
       phase: PHASE.AWAIT_RECEIVE,
       phaseStartedAt: now,
       deadline: now + PHASE_DURATION_MS.AWAIT_RECEIVE,
       shippedAt: now,
-    }, [[EVENT_TYPE.SHIPPED, caseData.creatorId, '发起人声明样品已送达，进入第②段（2 分钟）']], now),
+    }, [[EVENT_TYPE.SHIPPED, caseData.creatorId, { key: 'detail.shippedNext' }]], now),
     hash: txHash(`demo-ship-${caseData.id}-${now}`),
   }
 }
 
 function confirmReceived(state, action, now) {
   const caseData = state.cases[action.caseId]
-  if (!caseData) throw new Error('case 不存在。')
-  if (caseData.phase !== PHASE.AWAIT_RECEIVE) throw new Error('当前不在第②段，不能重复点「已接收」。')
-  if (state.identityId !== caseData.drawnLabId) throw new Error('只有中签实验室能点「已接收」（合约 NotDrawnLab）。')
+  if (!caseData) throw i18nError('error.noCase')
+  if (caseData.phase !== PHASE.AWAIT_RECEIVE) throw i18nError('error.notReceive')
+  if (state.identityId !== caseData.drawnLabId) throw i18nError('error.notLabReceive')
   return {
     state: commit(state, caseData.id, {
       phase: PHASE.AWAIT_REPORT,
       phaseStartedAt: now,
       deadline: now + PHASE_DURATION_MS.AWAIT_REPORT,
       receivedAt: now,
-    }, [[EVENT_TYPE.RECEIVED, caseData.drawnLabId, '中签实验室确认接收，进入第③段（1 分钟）']], now),
+    }, [[EVENT_TYPE.RECEIVED, caseData.drawnLabId, { key: 'detail.receivedNext' }]], now),
     hash: txHash(`demo-receive-${caseData.id}-${now}`),
   }
 }
 
 function submitReport(state, action, now) {
   const caseData = state.cases[action.caseId]
-  if (!caseData) throw new Error('case 不存在。')
-  if (caseData.phase !== PHASE.AWAIT_REPORT) throw new Error('当前不在第③段，不能交报告。')
-  if (state.identityId !== caseData.drawnLabId) throw new Error('只有中签实验室能交报告（合约 NotDrawnLab）。')
-  if (caseData.deadline && now > caseData.deadline) throw new Error('已超过交报告截止时间，等 Cron 结算退款。')
+  if (!caseData) throw i18nError('error.noCase')
+  if (caseData.phase !== PHASE.AWAIT_REPORT) throw i18nError('error.notReport')
+  if (state.identityId !== caseData.drawnLabId) throw i18nError('error.notLabReport')
+  if (caseData.deadline && now > caseData.deadline) throw i18nError('error.reportLate')
   const hash = String(action.reportHash || '')
-  if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error('报告指纹必须是 0x 开头的 64 位十六进制哈希。')
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw i18nError('error.badHash')
 
   const total = settlementTotal(state, caseData.raisedEth)
   const report = action.reportText
@@ -377,7 +383,7 @@ function submitReport(state, action, now) {
   }, [[
     EVENT_TYPE.REPORT_SUBMITTED,
     caseData.drawnLabId,
-    `报告指纹 ${hash.slice(0, 10)}… 已提交，赏金 ${caseData.raisedEth.toFixed(4)} ETH 打给${caseData.drawnLabLabel}；待办清空、退订 Cron`,
+    { key: 'detail.demoReported', vars: { hash: hash.slice(0, 10), amount: caseData.raisedEth.toFixed(4), lab: caseData.drawnLabLabel } },
   ]], now)
   return {
     state: { ...next, totalSettledEth: total },
@@ -394,7 +400,7 @@ export function applyAction(state, action, now = Date.now()) {
       return { state: { ...state, walletConnected: false }, hash }
     case 'SWITCH_IDENTITY': {
       const id = action.identityId
-      if (!LABELS[id]) throw new Error('未知演示身份。')
+      if (!LABELS[id]) throw i18nError('error.unknownIdentity')
       return { state: { ...state, walletConnected: true, identityId: id, identityLabel: labLabel(id) }, hash }
     }
     case 'RESET':
@@ -434,7 +440,7 @@ export function advanceTimeouts(state, now = Date.now()) {
       const entries = [[
         EVENT_TYPE.DEFAULT_RECEIVED,
         'system',
-        '②段 2 分钟没点接收，系统默认已接收，进入第③段（1 分钟）；此段不清待办、不退订',
+        { key: 'detail.defaultNext' },
       ]]
       const { added, counter } = makeEvents(entries, caseData.id, eventCounter, now)
       eventCounter = counter
@@ -465,12 +471,12 @@ export function advanceTimeouts(state, now = Date.now()) {
     const reason = hardCap ? 'watch_aborted' : (slash ? 'phase3_timeout' : 'phase1_timeout')
     const entries = [
       [EVENT_TYPE.TIMED_OUT, 'system', hardCap
-        ? '看护超过 8 分钟硬上限：强制结算 + 划掉待办 + 退订 Cron，避免无限烧 lREACT'
-        : 'Cron 判定到点，回调账本 onTimeout'],
-      [EVENT_TYPE.REFUNDED, 'system', `赏金 ${caseData.raisedEth.toFixed(4)} ETH 原路退回出资人`],
+        ? { key: 'detail.hardCap' }
+        : { key: 'detail.cronTimeout' }],
+      [EVENT_TYPE.REFUNDED, 'system', { key: 'detail.refunded', vars: { amount: `${caseData.raisedEth.toFixed(4)} ETH` } }],
     ]
     if (slash) {
-      entries.push([EVENT_TYPE.LAB_SLASHED, 'system', `押金 ${STAKE_ETH.toFixed(4)} ETH 没收，按出资比例分给出资人`])
+      entries.push([EVENT_TYPE.LAB_SLASHED, 'system', { key: 'detail.slashed', vars: { amount: `${STAKE_ETH.toFixed(4)} ETH` } }])
     }
     const { added, counter } = makeEvents(entries, caseData.id, eventCounter, now)
     eventCounter = counter

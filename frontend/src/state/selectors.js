@@ -3,7 +3,10 @@ import { PHASE, PHASE_META } from '../mock/phases.js'
 import { PHASE_DURATION_MS, FUND_AMOUNTS } from '../mock/demoConfig.js'
 import { VIEW, ACTIVITY_FILTER } from './demoReducer.js'
 import { formatEth } from '../utils/format.js'
+import { parseReportText } from '../utils/reportParse.js'
+import { builtinReportByHash } from '../mock/builtinReports.js'
 import { EVENT_META } from '../mock/eventTemplates.js'
+import { chainNow } from '../services/clock.js'
 
 const same = (a, b) => Boolean(a && b) && String(a).toLowerCase() === String(b).toLowerCase()
 
@@ -21,11 +24,30 @@ export function currentRole(state) {
 }
 
 
-export function remainingMs(caseData, now = Date.now()) {
+// 当前段的截止时刻（ms）：真链模式用合约时间戳算出的 phaseDeadline；
+// mock 模式没有该字段，退回「起点 + 前端写死时长」。这样倒计时和超时门禁口径一致。
+export function phaseDeadlineMs(caseData) {
+  if (!caseData) return null
+  if (caseData.phaseDeadline) return caseData.phaseDeadline
   const { phase, phaseStartedAt } = caseData
   const duration = PHASE_DURATION_MS[phase]
   if (!duration || !phaseStartedAt) return null
-  return Math.max(0, phaseStartedAt + duration - now)
+  return phaseStartedAt + duration
+}
+
+export function remainingMs(caseData, now = chainNow()) {
+  const deadline = phaseDeadlineMs(caseData)
+  if (!deadline) return null
+  return Math.max(0, deadline - now)
+}
+
+// 真链模式下第③段是否已经真的超时（按链上时间 + 链上 deadline 判断）。
+// 前端据此在提交前拦住，避免用户白签一笔注定 revert 的交易。
+export function isReportExpired(caseData, now = chainNow()) {
+  if (!caseData || caseData.phase !== PHASE.AWAIT_REPORT) return false
+  const deadline = phaseDeadlineMs(caseData)
+  if (!deadline) return false
+  return now > deadline
 }
 
 // 按钮权限矩阵：只返回当前身份能点的动作；合约还会再兜底校验一次。
@@ -67,7 +89,7 @@ export function availableActions(state, caseData) {
   if (phase === PHASE.AWAIT_RECEIVE && role === 'drawnLab') {
     actions.push({ type: 'CONFIRM_RECEIVED', labelKey: 'action.received', variant: 'primary' })
   }
-  if (phase === PHASE.AWAIT_REPORT && role === 'drawnLab') {
+  if (phase === PHASE.AWAIT_REPORT && role === 'drawnLab' && !isReportExpired(caseData)) {
     actions.push({ type: 'SUBMIT_REPORT', labelKey: 'action.submit', variant: 'primary', needHash: true })
   }
   return actions
@@ -85,7 +107,9 @@ export function idleReason(state, caseData) {
   if (phase === PHASE.AWAIT_SHIP && role !== 'creator') return 'idle.waitShip'
   if (phase === PHASE.AWAIT_RECEIVE && role === 'drawnLab') return ''
   if (phase === PHASE.AWAIT_RECEIVE) return 'idle.waitReceive'
-  if (phase === PHASE.AWAIT_REPORT && role === 'drawnLab') return ''
+  if (phase === PHASE.AWAIT_REPORT && role === 'drawnLab') {
+    return isReportExpired(caseData) ? 'idle.expired' : ''
+  }
   if (phase === PHASE.AWAIT_REPORT) return 'idle.waitReport'
   if (phase === PHASE.ENDED_SUCCESS || phase === PHASE.ENDED_REFUND) return 'idle.ended'
   return ''
@@ -148,6 +172,33 @@ export function globalStats(state) {
     completed,
     totalBountyEth: Number(totalBounty.toFixed(4)),
   }
+}
+
+// 工作台第三张卡：按当前身份换口径。实验室看「我赚到的赏金」，
+// 其他人看「我出资的金额」。两者都来自链上真实 case 数据，未连钱包时回退到全站累计赏金。
+export function myLedgerStats(state) {
+  const all = Object.values(state.cases)
+  const id = state.identityId
+  // 实验室身份：身份标签是「实验室 N」，或任一 case 的实验室名单里有当前地址。
+  // 标签是真链/mock 共用的中文硬编码，不随界面语言变，英文界面同样命中。
+  const isLab = String(state.identityLabel || '').startsWith('实验室') ||
+    all.some((item) => (item.labIds || []).some((address) => same(address, id)))
+
+  if (isLab) {
+    // 只有中签且成功结算的单子才算赚到；金额取结算时实际打给实验室的那笔。
+    const earned = all.reduce((sum, item) => {
+      if (item.phase !== PHASE.ENDED_SUCCESS || !same(item.drawnLabId, id)) return sum
+      const paid = item.result?.flows?.[0]?.amountEth
+      return sum + Number(paid ?? item.raisedEth ?? 0)
+    }, 0)
+    return { isLab: true, amountEth: Number(earned.toFixed(4)), labelKey: 'home.statEarned' }
+  }
+
+  // 我出资的金额：所有 case 里我出的钱累加（含自己发起时自筹的那份）。
+  const contributed = all.reduce((sum, item) =>
+    sum + (item.funders || []).reduce((inner, funder) =>
+      inner + (same(funder.id, id) ? Number(funder.amountEth || 0) : 0), 0), 0)
+  return { isLab: false, amountEth: Number(contributed.toFixed(4)), labelKey: 'home.statContributed' }
 }
 
 // 报告中心：链上 reportHash 非空才算交过报告；全文是另一回事。
@@ -214,7 +265,16 @@ export function verifyLookup(state, rawQuery) {
   }
 }
 
+export function isAwaitingDraw(caseData) {
+  if (!caseData || caseData.phase !== PHASE.FUNDING) return false
+  if (caseData.waitingDraw) return true
+  const target = Number(caseData.targetEth) || 0
+  const raised = Number(caseData.raisedEth) || 0
+  return target > 0 && raised >= target - 1e-9
+}
+
 export function caseStatusLabel(caseData) {
+  if (isAwaitingDraw(caseData)) return { key: 'status.DRAWING', tone: 'draw' }
   const map = {
     [PHASE.DRAFT]: { key: 'status.DRAFT', tone: 'neutral' },
     [PHASE.FUNDING]: { key: 'status.FUNDING', tone: 'info' },
@@ -229,34 +289,102 @@ export function caseStatusLabel(caseData) {
 
 export function subjectRounds(state, subjectId) {
   if (!subjectId) return []
-  return Object.values(state.cases)
+  const rounds = Object.values(state.cases)
     .filter((item) => item.subjectId === subjectId)
-    .sort((a, b) => (a.round || 1) - (b.round || 1))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || Number(a.id) - Number(b.id))
+  const storedRounds = new Set(rounds.map((item) => item.round || 1))
+  const keepStored = storedRounds.size === rounds.length
+  return rounds.map((item, index) => (keepStored ? item : { ...item, round: index + 1 }))
+}
+
+// 报告中心按活动（同一标的）收成一张卡。卡上只预览最近三轮，最新的在前。
+export function reportActivities(state) {
+  const groups = new Map()
+  Object.values(state.cases).forEach((item) => {
+    const key = item.subjectId || `case-${item.id}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(item)
+  })
+  return [...groups.entries()]
+    .map(([key, items]) => {
+      const sample = items[0]
+      const rounds = sample.subjectId
+        ? subjectRounds(state, sample.subjectId)
+        : [...items]
+          .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || Number(a.id) - Number(b.id))
+          .map((item, index) => ({ ...item, round: item.round || index + 1 }))
+      const reported = rounds.filter((item) => item.phase === PHASE.ENDED_SUCCESS && item.reportHash)
+      if (!reported.length) return null
+      const latest = rounds[rounds.length - 1]
+      const newestFirst = [...rounds].reverse()
+      return {
+        key,
+        subject: latest.subject,
+        openCaseId: latest.id,
+        latestAt: latest.createdAt || 0,
+        rounds: newestFirst,
+        preview: newestFirst.slice(0, 3),
+        reportCount: reported.length,
+      }
+    })
+    .filter(Boolean)
+    .sort((a, b) => (b.latestAt - a.latestAt) || (b.openCaseId - a.openCaseId))
 }
 
 export function subjectReports(state, subjectId) {
   return subjectRounds(state, subjectId).filter((item) => item.phase === PHASE.ENDED_SUCCESS && item.reportHash)
 }
 
-// 两份报告 VS：有本地全文时逐项对齐；没有全文时按链上指纹对照，不编造检测项。
+function reportBody(report, hash) {
+  const stored = (report?.items || []).filter((item) => item?.name)
+  if (stored.length) {
+    return {
+      items: stored.map((item) => ({
+        name: item.name,
+        limit: item.standard || item.limit || '',
+        result: item.result || '',
+        pass: Boolean(item.pass),
+        verdict: item.verdict || (item.pass ? '符合' : '超标'),
+      })),
+      conclusion: report?.conclusion || '',
+    }
+  }
+  const text = report?.fullText || builtinReportByHash(hash) || ''
+  const parsed = parseReportText(text)
+  const rawConclusion = report?.conclusion || ''
+  const conclusion = parsed.conclusion || (rawConclusion.includes('═') ? '' : rawConclusion)
+  return { items: parsed.items, conclusion }
+}
+
+function rowFlag(left, right) {
+  if (!left || !right) return 'missing'
+  if (left.pass !== right.pass) return 'verdict'
+  if (left.result !== right.result || left.verdict !== right.verdict) return 'value'
+  return 'same'
+}
+
+// 两份报告 VS：优先对检测结果和结论。没有检测项时不拿指纹说明充数。
 export function compareReports(state, ids) {
   const picked = (ids || []).map((id) => state.cases[id]).filter((item) => item && item.reportHash)
   if (picked.length < 2) return null
   const [left, right] = picked
-  const leftItems = left.report?.items || []
-  const rightItems = right.report?.items || []
+  const leftBody = reportBody(left.report, left.reportHash)
+  const rightBody = reportBody(right.report, right.reportHash)
   const names = []
-  ;[...leftItems, ...rightItems].forEach((row) => {
+  ;[...leftBody.items, ...rightBody.items].forEach((row) => {
     if (!names.includes(row.name)) names.push(row.name)
   })
   const rows = names.map((name) => {
-    const a = leftItems.find((item) => item.name === name)
-    const b = rightItems.find((item) => item.name === name)
-    const rowSame = Boolean(a && b && a.result === b.result && a.pass === b.pass)
-    return { name, left: a, right: b, same: rowSame }
+    const a = leftBody.items.find((item) => item.name === name)
+    const b = rightBody.items.find((item) => item.name === name)
+    const flag = rowFlag(a, b)
+    return { name, left: a, right: b, flag, same: flag === 'same' }
   })
   const conflicts = rows.filter((row) => !row.same).length
   const hashSame = left.reportHash.toLowerCase() === right.reportHash.toLowerCase()
+  const leftConclusion = leftBody.conclusion
+  const rightConclusion = rightBody.conclusion
+  const conclusionSame = Boolean(leftConclusion && rightConclusion && leftConclusion === rightConclusion)
   return {
     left,
     right,
@@ -264,7 +392,10 @@ export function compareReports(state, ids) {
     conflicts,
     hashSame,
     byHash: rows.length === 0,
-    consistent: rows.length ? (conflicts === 0 && left.report?.conclusion === right.report?.conclusion) : hashSame,
+    leftConclusion,
+    rightConclusion,
+    conclusionSame,
+    consistent: rows.length ? (conflicts === 0 && conclusionSame) : hashSame,
   }
 }
 

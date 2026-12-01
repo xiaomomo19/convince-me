@@ -8,7 +8,7 @@ import { IdentitySwitcher } from '../components/IdentitySwitcher.jsx'
 import { ResultCard } from '../components/ResultCard.jsx'
 import { EventFeed } from '../components/EventFeed.jsx'
 import { RoundTimeline } from '../components/RoundTimeline.jsx'
-import { caseStatusLabel } from '../state/selectors.js'
+import { caseStatusLabel, isAwaitingDraw, subjectRounds } from '../state/selectors.js'
 import { formatEth, shortenAddress } from '../utils/format.js'
 import { displayName } from '../utils/identity.js'
 import { useI18n } from '../i18n/LocaleContext.jsx'
@@ -34,11 +34,22 @@ export function DetailView() {
   }
 
   const finished = caseData.phase === PHASE.ENDED_SUCCESS || caseData.phase === PHASE.ENDED_REFUND
+  const displayRound = subjectRounds(state, caseData.subjectId).find((item) => item.id === caseData.id)?.round || caseData.round || 1
   const canReverify = finished && state.walletConnected
   const status = caseStatusLabel(caseData)
   const statusText = status.key ? t(status.key) : status.text
   const funded = caseData.targetEth > 0 ? Math.min(100, (caseData.raisedEth / caseData.targetEth) * 100) : 0
   const started = caseData.phase !== PHASE.DRAFT
+  const drawing = isAwaitingDraw(caseData)
+  const labFromEvent = (caseData.events || []).find((event) =>
+    event.detail?.vars?.lab && event.detail.vars.lab !== '—')
+  const labName = caseData.drawnLabLabel && caseData.drawnLabLabel !== '—'
+    ? name(caseData.drawnLabLabel)
+    : caseData.drawnLabId
+      ? name(displayName(caseData.drawnLabId))
+      : labFromEvent
+        ? name(labFromEvent.detail.vars.lab)
+        : ''
 
   return (
     <div className="view-stack detail-view">
@@ -61,9 +72,17 @@ export function DetailView() {
               <span className="kicker-sep" aria-hidden="true">/</span>
               <span>#{String(caseData.id).padStart(2, '0')}</span>
               <span className="kicker-sep" aria-hidden="true">/</span>
-              <span>ROUND {caseData.round || 1}</span>
+              <span>ROUND {displayRound}</span>
             </div>
-            <h1>{subject(caseData.subject, caseData.id)}</h1>
+            <div className="case-hero-title-row">
+              <h1>{subject(caseData.subject, caseData.id)}</h1>
+              {(drawing || labName) && (
+                <span className={`lab-stamp${drawing ? ' is-drawing' : ''}`} title={drawing ? t('phase.drawingHint') : t('detail.drawnKicker')}>
+                  <i aria-hidden="true" />
+                  <span>{drawing ? t('status.DRAWING') : labName}</span>
+                </span>
+              )}
+            </div>
             <div className="case-hero-sub">
               <span className="case-hash-label">{t('detail.hash')}</span>
               <span className="mono">{started ? shortenAddress(caseData.subjectHash) : t('dossier.awaitHash')}</span>

@@ -30,6 +30,7 @@ export const VIEW = {
   REPORTS: 'reports',
   VERIFY: 'verify',
   DETAIL: 'detail',
+  ACTIVITY_REPORT: 'activityReport',
   REPORT_DETAIL: 'reportDetail',
   COMPARE: 'compare',
 }
@@ -77,8 +78,9 @@ export function demoReducer(state, action) {
       return { ...state, activityFilter: action.filter }
 
     case ACTION.TOGGLE_COMPARE: {
+      // 案件数据在链快照里，不在这份界面状态里，所以这里只记录选中的编号。
       const id = Number(action.caseId)
-      if (!state.cases[id] || !state.cases[id].reportHash) return state
+      if (!Number.isInteger(id)) return state
       const exists = state.compareIds.includes(id)
       if (exists) return { ...state, compareIds: state.compareIds.filter((item) => item !== id) }
       if (state.compareIds.length >= 2) return { ...state, compareIds: [state.compareIds[1], id] }

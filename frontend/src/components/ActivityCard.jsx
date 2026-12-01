@@ -46,6 +46,13 @@ export function ActivityCard({ caseData, relation, relationKey }) {
         </div>
       </div>
 
+      {caseData.drawnLabId && (
+        <div className="activity-lab">
+          <span>{t('detail.drawnKicker')}</span>
+          <strong>{name(caseData.drawnLabLabel || displayName(caseData.drawnLabId))}</strong>
+        </div>
+      )}
+
       <div className="activity-foot">
         <span className="activity-detail">{t(state.isDemo ? 'card.demo' : 'card.chain', { id: caseData.id })}</span>
         <button

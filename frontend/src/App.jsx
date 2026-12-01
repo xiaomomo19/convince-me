@@ -7,6 +7,7 @@ import { ActivitiesView } from './views/ActivitiesView.jsx'
 import { ReportsView } from './views/ReportsView.jsx'
 import { VerifyView } from './views/VerifyView.jsx'
 import { DetailView } from './views/DetailView.jsx'
+import { ActivityReportView } from './views/ActivityReportView.jsx'
 import { ReportDetailView } from './views/ReportDetailView.jsx'
 import { CompareView } from './views/CompareView.jsx'
 import { DemoProvider, useDemo } from './state/DemoContext.jsx'
@@ -24,6 +25,7 @@ function CurrentView() {
     case VIEW.REPORTS: return <ReportsView />
     case VIEW.VERIFY: return <VerifyView />
     case VIEW.DETAIL: return <DetailView />
+    case VIEW.ACTIVITY_REPORT: return <ActivityReportView />
     case VIEW.REPORT_DETAIL: return <ReportDetailView />
     case VIEW.COMPARE: return <CompareView />
     // 首页只保留三屏叙事。复检工作台在菜单「工作台」里。

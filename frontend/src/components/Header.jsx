@@ -18,7 +18,9 @@ const NAV_ITEMS = [
 const ACTIVE_VIEWS = {
   // 首页与旧的 landing 别名指向同一个视图，高亮都落在「首页」上。
   [VIEW.LANDING]: VIEW.HOME,
-  [VIEW.DETAIL]: VIEW.HOME,
+  // 活动档案属于「活动」。从工作台或报告进来时，下面再改回来源。
+  [VIEW.DETAIL]: VIEW.ACTIVITIES,
+  [VIEW.ACTIVITY_REPORT]: VIEW.REPORTS,
   [VIEW.REPORT_DETAIL]: VIEW.REPORTS,
   [VIEW.COMPARE]: VIEW.REPORTS,
 }
@@ -53,9 +55,9 @@ export function Header() {
     }
     dispatch({ type: ACTION.NAVIGATE, view })
   }
-  // 从工作台点进活动详情时，高亮留在「工作台」，而不是回到首页。
-  const activeView = state.view === VIEW.DETAIL && state.previousView === VIEW.WORKSPACE
-    ? VIEW.WORKSPACE
+  // 从工作台或报告中心点进活动档案时，高亮留在来源。
+  const activeView = state.view === VIEW.DETAIL && (state.previousView === VIEW.WORKSPACE || state.previousView === VIEW.REPORTS)
+    ? state.previousView
     : (ACTIVE_VIEWS[state.view] || state.view)
 
   return (

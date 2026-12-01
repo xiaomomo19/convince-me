@@ -31,9 +31,9 @@ export const MAX_TOTAL_SETTLED_ETH = 0.01
 // 预付金 CALLBACK_FUND (0.002 ETH) 与 REACTIVE_FUND (0.5 lREACT) 是网络费用，与档位无关，前端不展示。
 // 显示口径统一走 utils/format.js 的 formatEth()（固定 4 位），别再写死 3 位小数。
 export const TIERS = [
-  { tier: 0, label: '单项复检', amountEth: 0.0001 },
-  { tier: 1, label: '常规复检', amountEth: 0.0002 },
-  { tier: 2, label: '全项复检', amountEth: 0.0003 },
+  { tier: 0, label: '单项检测', amountEth: 0.0001 },
+  { tier: 1, label: '常规检测', amountEth: 0.0002 },
+  { tier: 2, label: '全项检测', amountEth: 0.0003 },
 ]
 
 // 出资按钮的两档额度：两笔相加正好凑满全项档 0.0003 ETH。
