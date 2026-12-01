@@ -1,0 +1,22 @@
+# Foundry
+out/
+cache/
+broadcast/
+
+# 第三方依赖库自带的 CI 配置，与本项目无关
+lib/**/.github/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.env
+.env.local
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+*.log
+
+lib/**/.github/
