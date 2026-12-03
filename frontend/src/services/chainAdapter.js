@@ -21,12 +21,13 @@ import { PHASE } from '../mock/phases.js'
 import { i18nError } from '../i18n/messages.js'
 import { EVENT_TYPE } from '../mock/eventTemplates.js'
 import { shortenAddress, formatEth } from '../utils/format.js'
+import { parseReportText } from '../utils/reportParse.js'
 import { syncChainClock } from './clock.js'
 
 // 与 CaseLedger / DrawReactive 的窗口常量一致。倒计时和超时门禁都以链上时间戳为准，
 // 不再用「本机时钟 + 前端写死时长」，避免本机时钟快几秒就提前显示 00:00。
-const SHIP_WINDOW_MS = 2 * 60 * 1000
-const RECEIVE_WINDOW_MS = 2 * 60 * 1000
+const SHIP_WINDOW_MS = 5 * 60 * 1000
+const RECEIVE_WINDOW_MS = 5 * 60 * 1000
 
 const REPORT_KEY = (hash) => `convince-me:report:${String(hash).toLowerCase()}`
 
@@ -53,6 +54,20 @@ const sameAddr = (a, b) => String(a).toLowerCase() === String(b).toLowerCase()
 const isZeroAddr = (value) => sameAddr(value, ZERO_ADDRESS)
 const isZeroHash = (value) => !value || String(value).toLowerCase() === ZERO_HASH
 
+// bytes32 事件原因（如 0x6c61746500... = "late"）解成可读字符串，供结果卡显示作废原因
+function decodeReason(value) {
+  if (!value) return ''
+  const hex = String(value).replace(/^0x/, '').replace(/0+$/, '')
+  if (!hex) return ''
+  let out = ''
+  for (let i = 0; i < hex.length; i += 2) {
+    const code = parseInt(hex.slice(i, i + 2), 16)
+    if (!Number.isFinite(code) || code < 32 || code > 126) return ''
+    out += String.fromCharCode(code)
+  }
+  return out
+}
+
 function labelFor(address, labIds) {
   if (!address || isZeroAddr(address)) return '—'
   const role = labIds[address]
@@ -70,6 +85,8 @@ let snapshot = {
   cases: {},
   labs: [],
   labIds: {},
+  // 实验室押金健康状态（真链专用）。demo 模式没有这个字段，组件会自动隐藏相关提示。
+  labHealth: null,
   walletConnected: false,
   identityId: null,
   identityLabel: null,
@@ -144,6 +161,7 @@ function phaseDeadline(phase, f, r) {
 
 function buildResult(f, r, funders, contributions, labIds, stakeEth) {
   if (f.paid) {
+    const raised = ether(f.raised)
     return {
       type: 'payout',
       reason: 'report_submitted',
@@ -154,9 +172,9 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
         from: '赏金池',
         to: addr(r.lab),
         toLabel: labelFor(r.lab, labIds),
-        amountEth: ether(f.raised),
-        labelKey: 'flow.payoutToLab',
-        label: '赏金自动打给中签实验室',
+        amountEth: raised - raised / 100,
+        labelKey: 'flow.payoutToLab99',
+        label: '赏金的 99% 打给中签实验室',
       }],
     }
   }
@@ -168,15 +186,19 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
   // 与 CaseLedger.onTimeout 的口径一致：罚不罚只看 shippedAt，不看当前 phase。
   const noShip = !noLab && !num(r.shippedAt)
   const slash = !noLab && !noShip
-  const flows = funders.map((funder, index) => ({
-    fromKey: 'flow.pool',
-    from: '赏金池',
-    to: funder,
-    toLabel: labelFor(funder, labIds),
-    amountEth: ether(contributions[index]),
-    labelKey: 'flow.refund',
-    label: '赏金原路退回（按出资额）',
-  }))
+  // 正常退款：每人扣 1% 抽成后退回（fault 无责退款由事件回填覆盖为 100%）
+  const flows = funders.map((funder, index) => {
+    const contrib = ether(contributions[index])
+    return {
+      fromKey: 'flow.pool',
+      from: '赏金池',
+      to: funder,
+      toLabel: labelFor(funder, labIds),
+      amountEth: contrib - contrib / 100,
+      labelKey: 'flow.refundFee',
+      label: '赏金扣 1% 抽成后原路退回',
+    }
+  })
   if (slash && raised > 0) {
     funders.forEach((funder, index) => {
       const share = (stakeEth * ether(contributions[index])) / raised
@@ -197,22 +219,29 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
     type: 'refund',
     reason: noLab ? 'no_lab' : (noShip ? 'phase1_timeout' : 'phase3_timeout'),
     titleKey: noLab ? 'result.noLab' : (noShip ? 'result.noShip' : 'result.timeout'),
-    title: noLab ? '无人接单 · 全额退款' : (noShip ? '发起人未送达 · 全额退款，谁都不罚' : '超时退款 · 押金已罚没'),
+    title: noLab ? '无人接单 · 自动退款' : (noShip ? '发起人未送达 · 全额退款，谁都不罚' : '超时退款 · 押金已罚没'),
     flows,
   }
 }
 
-function mapCase(f, r, funders, contributions, labIds, stakeEth) {
+function mapCase(f, r, funders, contributions, labIds, stakeEth, labHealth) {
   const phase = derivePhase(f, r)
   const reportHash = isZeroHash(r.reportHash) ? null : r.reportHash
-  const localText = reportHash ? readLocalReport(reportHash) : null
-  const report = localText
+  // 正文上链后：链上全文为权威来源；旧单（合约升级前的演示单）才回退到本机/内置。
+  // 全文到手就顺手解析出检测表和结论段：对比页靠 items 出表格，结论区也不再拿正文前 160 字充数。
+  const onChainText = r.reportText && String(r.reportText).trim() ? r.reportText : null
+  const localText = onChainText ? null : (reportHash ? readLocalReport(reportHash) : null)
+  const fullText = onChainText || localText
+  const parsed = fullText ? parseReportText(fullText) : { items: [], conclusion: '' }
+  const report = fullText
     ? {
-        summary: '本地保存的报告全文（未上链，链上只存指纹）',
-        items: [],
-        conclusion: localText.slice(0, 160),
-        fullText: localText,
-        local: true,
+        summary: onChainText ? '报告全文已上链，公众可随时读取验证' : '本地保存的报告全文（旧单，链上只有指纹）',
+        // 解析器用 limit 作字段名，报告卡仍读 standard；两个都给，避免限值列空掉。
+        items: parsed.items.map((row) => ({ ...row, standard: row.limit })),
+        conclusion: parsed.conclusion,
+        fullText,
+        local: !onChainText,
+        onChain: Boolean(onChainText),
       }
     : null
   const lab = addr(r.lab ?? r[2])
@@ -253,6 +282,9 @@ function mapCase(f, r, funders, contributions, labIds, stakeEth) {
     fullFlow: true,
     waitingDraw: Boolean(f.funded && isZeroAddr(lab)),
     labIds: Object.keys(labIds),
+    // 当前的实验室押金体检（真链才有）。历史 case 的退款原因由链上记录判定，
+    // 这里只作为「现在的状态」展示，不倒推当时的因果。
+    labHealth,
     chainCase: true,
   }
 }
@@ -285,6 +317,10 @@ function eventDetail(log, caseData, labIds) {
       return { key: 'detail.timedOut' }
     case EVENT_TYPE.NO_LAB_REFUND:
       return { key: 'detail.noLab' }
+    case 'DeployerFee':
+      return { key: 'detail.deployerFee', vars: { amount: formatEth(ether(a.amount)) } }
+    case 'FaultRefund':
+      return { key: 'detail.faultRefund' }
     default:
       return log.eventName
   }
@@ -352,6 +388,36 @@ export async function refresh() {
         }
       })
 
+      // 实验室押金体检：合约里的 stakes[lab] 才是「有没有资格接单」的依据，
+      // 转钱给钱包地址不改这个数。单独 try/catch，读失败只让提示不显示，不影响主流程。
+      let labHealth = null
+      try {
+        const requiredEth = ether(stakeAmount)
+        const [stakes, eligibleByTier] = await Promise.all([
+          Promise.all(labs.map((lab) => publicClient.readContract({
+            address: FUNDING_ADDR, abi: fundingAbi, functionName: 'stakes', args: [lab.address],
+          }))),
+          Promise.all([0, 1, 2, 3].map((tier) => publicClient.readContract({
+            address: LEDGER_ADDR, abi: ledgerAbi, functionName: 'eligibleCount', args: [tier],
+          }))),
+        ])
+        const shortfall = []
+        labs.forEach((lab, index) => {
+          const stakeEth = ether(stakes[index])
+          if (stakes[index] < stakeAmount) shortfall.push({ ...lab, stakeEth })
+        })
+        const eligible = eligibleByTier.map(num)
+        labHealth = {
+          requiredEth,
+          total: labs.length,
+          shortfall,
+          eligible,
+          anyEligible: eligible.some((count) => count > 0),
+        }
+      } catch {
+        labHealth = null
+      }
+
       const ids = Array.from({ length: Math.max(0, num(nextId) - 1) }, (_, index) => index + 1)
       const rawCases = await Promise.all(ids.map(async (id) => {
         const caseId = BigInt(id)
@@ -373,7 +439,7 @@ export async function refresh() {
 
       const casesById = {}
       rawCases.forEach(({ f, r, funders, contributions }) => {
-        const mapped = mapCase(f, r, funders, contributions, labIds, ether(stakeAmount))
+        const mapped = mapCase(f, r, funders, contributions, labIds, ether(stakeAmount), labHealth)
         casesById[mapped.id] = mapped
       })
 
@@ -422,6 +488,9 @@ export async function refresh() {
           txHash: log.transactionHash,
           blockNumber: num(log.blockNumber),
           labAddress: log.args?.lab ? addr(log.args.lab) : null,
+          amountEth: log.args?.amount ?? null,
+          reasonText: log.args?.reason ?? null,
+          deployerAddress: log.args?.deployer ? addr(log.args.deployer) : null,
         })
       })
       Object.values(casesById).forEach((item) => {
@@ -436,12 +505,45 @@ export async function refresh() {
             item.drawnLabLabel = labelFor(drawn.labAddress, labIds)
           }
         }
+
+        // 抽成 / 作废回填：DeployerFee 事件决定要不要加抽成行；FaultRefund 决定是不是无责退款
+        const feeEvent = item.events.find((event) => event.type === 'DeployerFee')
+        const faultEvent = item.events.find((event) => event.type === 'FaultRefund')
+        const result = item.result
+        if (result && feeEvent && !faultEvent) {
+          result.flows.push({
+            fromKey: 'flow.pool',
+            from: '赏金池',
+            to: feeEvent.deployerAddress || '',
+            toLabel: '部署人',
+            amountEth: ether(feeEvent.amountEth ?? 0n),
+            labelKey: 'flow.deployerFee',
+            label: '部署人抽成 1%',
+          })
+        }
+        if (result && faultEvent) {
+          // 故障无责退款：出资人拿回 100%，不抽成、押金不罚
+          const reason = decodeReason(faultEvent.reasonText) || 'fault'
+          result.titleKey = 'result.faultRefund'
+          result.title = '平台异常 · 全额退款，谁都不罚'
+          result.faultReason = reason
+          result.flows = (item.funders || []).map((funder) => ({
+            fromKey: 'flow.pool',
+            from: '赏金池',
+            to: funder.id,
+            toLabel: funder.label,
+            amountEth: funder.amountEth,
+            labelKey: 'flow.refundFault',
+            label: '赏金 100% 原路退回（故障无责）',
+          }))
+        }
       })
 
       patch({
         cases: casesById,
         labs,
         labIds,
+        labHealth,
         chainLoading: false,
         chainError: null,
         identityLabel: snapshot.identityId ? labelFor(snapshot.identityId, labIds) : null,
@@ -535,16 +637,29 @@ export async function dispatch(action) {
       break
     }
     case 'SUBMIT_REPORT': {
-      const reportHash = action.reportHash
-      if (!isHex(reportHash, { size: 32 })) {
+      // 正文上链：指纹由合约按全文自算，前端只把全文作为参数发出去。
+      const text = action.reportText
+      if (!text || !String(text).trim()) {
         throw i18nError('error.badHash')
       }
-      if (action.reportText) writeLocalReport(reportHash, action.reportText)
+      const reportHash = action.reportHash
+      if (reportHash && isHex(reportHash, { size: 32 })) writeLocalReport(reportHash, text)
       hash = await wallet.writeContract({
         address: LEDGER_ADDR,
         abi: ledgerAbi,
         functionName: 'submitReport',
-        args: [BigInt(action.caseId), reportHash],
+        args: [BigInt(action.caseId), text],
+        account,
+      })
+      break
+    }
+    case 'FORCE_SETTLE': {
+      // 紧急兜底：仅部署钱包能成功（合约 onlyOwner），前端已连 Sepolia，不需要后端。
+      hash = await wallet.writeContract({
+        address: LEDGER_ADDR,
+        abi: ledgerAbi,
+        functionName: 'forceSettle',
+        args: [BigInt(action.caseId), Boolean(action.fault)],
         account,
       })
       break

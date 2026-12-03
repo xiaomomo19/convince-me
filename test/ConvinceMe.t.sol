@@ -52,6 +52,7 @@ contract ConvinceMeTest is Test {
     uint8 constant TIER_DEMO = 3;   // 演示档 0.0003 ETH
     uint8 constant TIER_SINGLE = 0; // 单项 0.0001 ETH
     string constant SUBJECT = "Dalian seawater oil spill";
+    string constant REPORT_TEXT = "(=^ report full text on chain ^=) pH 8.21 / oil 0.03 mg/L / pass";
 
     uint256 fundedTopic = uint256(keccak256("Funded(uint256,bytes32,uint8,uint256,uint256)"));
     uint256 reportTopic = uint256(keccak256("ReportSubmitted(uint256,bytes32,address)"));
@@ -94,7 +95,7 @@ contract ConvinceMeTest is Test {
     }
 
     function _registerLab(address lab_, uint8 mask_) internal {
-        uint256 stake = funding.stakeAmount();
+        uint256 stake = funding.MIN_STAKE();
         vm.deal(lab_, 1 ether);
         vm.prank(lab_);
         ledger.registerLab{ value: stake }(mask_);
@@ -178,7 +179,7 @@ contract ConvinceMeTest is Test {
 
     function _report(uint256 caseId, address lab_) internal {
         vm.prank(lab_);
-        ledger.submitReport(caseId, keccak256("lab report full text"));
+        ledger.submitReport(caseId, REPORT_TEXT);
         vm.prank(address(system));
         reactive.react(_ledgerLog(caseId, reportTopic, abi.encode(0)));
     }
@@ -274,7 +275,7 @@ contract ConvinceMeTest is Test {
         assertTrue(reactive.cronSubscribed(), "Cron subscribed on Funded");
         assertEq(reactive.activeCases(), 1);
         assertEq(reactive.watchPhase(caseId), reactive.PHASE_SHIPPING());
-        assertEq(reactive.watchDeadline(caseId), block.timestamp + 2 minutes);
+        assertEq(reactive.watchDeadline(caseId), block.timestamp + 5 minutes);
     }
 
     // ================= 名单快照 + 延迟生效 =================
@@ -322,7 +323,7 @@ contract ConvinceMeTest is Test {
         assertEq(r.receivedAt, 0);
         assertEq(r.deadline, 0, "ledger deadline still zero before receive");
         assertEq(reactive.watchPhase(caseId), reactive.PHASE_RECEIVING());
-        assertEq(reactive.watchDeadline(caseId), r.shippedAt + 2 minutes);
+        assertEq(reactive.watchDeadline(caseId), r.shippedAt + 5 minutes);
     }
 
     function test_onlyDrawnLabCanConfirmReceived() public {
@@ -342,7 +343,7 @@ contract ConvinceMeTest is Test {
         _receive(caseId, drawn);
         CaseLedger.Record memory r = ledger.getRecord(caseId);
         assertGt(r.receivedAt, 0);
-        assertEq(r.deadline, r.receivedAt + 1 minutes);
+        assertEq(r.deadline, r.receivedAt + 5 minutes);
         assertEq(reactive.watchPhase(caseId), reactive.PHASE_REPORTING());
     }
 
@@ -358,9 +359,11 @@ contract ConvinceMeTest is Test {
         _report(caseId, before.lab);
 
         CaseLedger.Record memory reported = ledger.getRecord(caseId);
-        assertEq(reported.reportHash, keccak256("lab report full text"));
+        assertEq(reported.reportHash, keccak256(bytes(REPORT_TEXT)), "hash computed on-chain from text");
+        assertEq(reported.reportText, REPORT_TEXT, "full text stored on-chain");
         assertEq(ledger.reportedCount(), 1);
-        assertEq(before.lab.balance - balBefore, funding.tierTarget(TIER_FULL), "lab receives bounty");
+        uint256 expected = funding.tierTarget(TIER_FULL) - funding.tierTarget(TIER_FULL) / 100;
+        assertEq(before.lab.balance - balBefore, expected, "lab receives 99% bounty");
         assertTrue(funding.getCase(caseId).paid);
         assertEq(reactive.watchDeadline(caseId), 0, "watch cleared");
         assertEq(reactive.activeCases(), 0, "no active cases");
@@ -373,7 +376,7 @@ contract ConvinceMeTest is Test {
         address drawn = ledger.getRecord(caseId).lab;
         vm.prank(drawn);
         vm.expectRevert(CaseLedger.NotReceived.selector);
-        ledger.submitReport(caseId, keccak256("report"));
+        ledger.submitReport(caseId, REPORT_TEXT);
     }
 
     function test_onlyDrawnLabCanSubmit() public {
@@ -384,7 +387,7 @@ contract ConvinceMeTest is Test {
         address wrongLab = r.lab == labA ? labB : labA;
         vm.prank(wrongLab);
         vm.expectRevert(CaseLedger.NotDrawnLab.selector);
-        ledger.submitReport(caseId, keccak256("report"));
+        ledger.submitReport(caseId, REPORT_TEXT);
     }
 
     function test_cannotSubmitTwice() public {
@@ -395,7 +398,7 @@ contract ConvinceMeTest is Test {
         _report(caseId, drawn);
         vm.prank(drawn);
         vm.expectRevert(CaseLedger.AlreadyReported.selector);
-        ledger.submitReport(caseId, keccak256("report"));
+        ledger.submitReport(caseId, REPORT_TEXT);
     }
 
     // ================= 三段超时 =================
@@ -411,14 +414,15 @@ contract ConvinceMeTest is Test {
         uint256 stakeBefore = funding.stakes(drawn);
         uint256 balBefore = address(this).balance;
 
-        _warpPast(2 minutes + 1);
+        _warpPast(5 minutes + 1);
         vm.prank(address(system));
         reactive.react(_cronLog());
         assertEq(system.requestCount() > 0, true);
         _deliverLast();
 
         assertTrue(funding.getCase(caseId).refunded, "refunded");
-        assertEq(address(this).balance - balBefore, 0.0003 ether, "full bounty back");
+        // 本测试里 this 既是唯一出资人也是 OWNER（收 1% 抽成），所以拿回全额：99% 退款 + 1% 抽成
+        assertEq(address(this).balance - balBefore, 0.0003 ether, "99% refund + 1% fee both to this");
         assertEq(funding.stakes(drawn), stakeBefore, "no slash in phase 1");
         assertEq(reactive.cronSubscribed(), false, "Cron unsubscribed");
         assertEq(reactive.activeCases(), 0);
@@ -431,24 +435,25 @@ contract ConvinceMeTest is Test {
         uint256 shippedAt = ledger.getRecord(caseId).shippedAt;
         uint256 reqBefore = system.requestCount();
 
-        _warpPast(2 minutes + 1);
+        _warpPast(5 minutes + 1);
         vm.prank(address(system));
         reactive.react(_cronLog());
         assertEq(system.requestCount(), reqBefore + 1, "default-received callback fired");
         _deliverLast();
 
         CaseLedger.Record memory r = ledger.getRecord(caseId);
-        assertEq(r.receivedAt, shippedAt + 2 minutes, "default received at shippedAt+2min");
-        assertEq(r.deadline, r.receivedAt + 1 minutes, "phase 3 countdown started");
+        assertEq(r.receivedAt, shippedAt + 5 minutes, "default received at shippedAt+5min");
+        assertEq(r.deadline, r.receivedAt + 5 minutes, "phase 3 countdown started");
         assertEq(reactive.watchPhase(caseId), reactive.PHASE_REPORTING());
         assertNotEq(reactive.watchDeadline(caseId), 0, "watch NOT cleared, moved to phase 3");
         assertTrue(reactive.cronSubscribed(), "Cron still subscribed");
         assertEq(reactive.activeCases(), 1);
 
-        // 默认接收后，中签实验室仍可在第③段交报告拿赏金
+        // 默认接收后，中签实验室仍可在第③段交报告拿 99% 赏金
         uint256 balBefore = drawn.balance;
         _report(caseId, drawn);
-        assertEq(drawn.balance - balBefore, funding.tierTarget(TIER_FULL));
+        uint256 bounty = funding.tierTarget(TIER_FULL);
+        assertEq(drawn.balance - balBefore, bounty - bounty / 100);
     }
 
     function test_phase3Timeout_refundAndSlash() public {
@@ -472,15 +477,16 @@ contract ConvinceMeTest is Test {
         uint256 lBefore = li.balance;
         uint256 stakeBefore = funding.stakes(drawn);
 
-        _warpPast(1 minutes + 1);
+        _warpPast(5 minutes + 1);
         vm.prank(address(system));
         reactive.react(_cronLog());
         _deliverLast();
 
-        // 赏金 0.0003 全退 + 押金 0.0003 按 7:3 分
-        assertEq(zhang.balance - zBefore, 0.00042 ether, "70% bounty + 70% slashed stake");
-        assertEq(li.balance - lBefore, 0.00018 ether, "30% bounty + 30% slashed stake");
-        assertEq(stakeBefore - funding.stakes(drawn), funding.stakeAmount(), "stake slashed");
+        // 赏金逐人扣 1% 后退 + 押金 0.0003 全额按 7:3 分（押金不抽成）
+        // zhang: 0.00021*99% + 0.00021 = 0.0004179；li: 0.00009*99% + 0.00009 = 0.0001791
+        assertEq(zhang.balance - zBefore, 0.0004179 ether, "99% of 70% bounty + 70% slashed stake");
+        assertEq(li.balance - lBefore, 0.0001791 ether, "99% of 30% bounty + 30% slashed stake");
+        assertEq(stakeBefore - funding.stakes(drawn), funding.SLASH_AMOUNT(), "one SLASH_AMOUNT slashed, not the whole threshold");
         assertTrue(funding.getCase(caseId).refunded);
         assertTrue(ledger.getRecord(caseId).refunded);
         assertFalse(reactive.cronSubscribed());
@@ -488,7 +494,7 @@ contract ConvinceMeTest is Test {
 
     function test_timeout_noDoubleRefund() public {
         uint256 caseId = _createFundDraw(12345, TIER_FULL);
-        _warpPast(2 minutes + 1);
+        _warpPast(5 minutes + 1);
         vm.prank(address(system));
         reactive.react(_cronLog());
         _deliverLast();
@@ -551,7 +557,7 @@ contract ConvinceMeTest is Test {
     function test_pausedStopsCronScan() public {
         uint256 caseId = _createFundDraw(12345, TIER_DEMO);
         reactive.setPaused(true);
-        _warpPast(3 minutes);
+        _warpPast(4 minutes);
         uint256 reqBefore = system.requestCount();
         vm.prank(address(system));
         reactive.react(_cronLog());
@@ -619,11 +625,11 @@ contract ConvinceMeTest is Test {
         _ship(caseId);
         uint256 shippedAt = ledger.getRecord(caseId).shippedAt;
         bytes memory payload = abi.encodeWithSignature(
-            "onDefaultReceived(address,uint256,uint256)", address(0), caseId, shippedAt + 2 minutes
+            "onDefaultReceived(address,uint256,uint256)", address(0), caseId, shippedAt + 5 minutes
         );
         (bool ok, ) = proxy.deliver(address(ledger), address(reactive), payload);
         require(ok, "premature callback is ignored, not reverted");
-        assertEq(ledger.getRecord(caseId).receivedAt, 0, "no default receive before 2 minutes");
+        assertEq(ledger.getRecord(caseId).receivedAt, 0, "no default receive before 5 minutes");
         assertEq(ledger.getRecord(caseId).deadline, 0);
     }
 
@@ -705,8 +711,8 @@ contract ConvinceMeTest is Test {
         vm.prank(address(system));
         reactive.react(_fundedLog(caseId, keccak256(bytes(SUBJECT)), TIER_FULL, fundedAt, 12345));
 
-        assertEq(reactive.watchDeadline(caseId), fundedAt + 2 minutes, "deadline uses 2nd word fundedAt");
-        assertNotEq(reactive.watchDeadline(caseId), target + 2 minutes, "must not mistake total for a timestamp");
+        assertEq(reactive.watchDeadline(caseId), fundedAt + 5 minutes, "deadline uses 2nd word fundedAt");
+        assertNotEq(reactive.watchDeadline(caseId), target + 5 minutes, "must not mistake total for a timestamp");
         assertTrue(reactive.cronSubscribed());
     }
 
@@ -743,13 +749,319 @@ contract ConvinceMeTest is Test {
         _createFundDraw(12345, TIER_FULL);
         assertTrue(reactive.cronSubscribed());
 
-        // 模拟状态不一致：待办清单被清空，但订阅开关还挂着（activeCases 在 slot 10）
-        vm.store(address(reactive), bytes32(uint256(10)), bytes32(0));
+        // 模拟状态不一致：待办清单被清空，但订阅开关还挂着（activeCases 在 slot 13）
+        vm.store(address(reactive), bytes32(uint256(13)), bytes32(0));
         assertEq(reactive.activeCases(), 0, "storage slot assumption holds");
 
         vm.prank(address(system));
         reactive.react(_cronLog());
         assertFalse(reactive.cronSubscribed(), "self-heal unsubscribes on next tick");
         assertEq(system.unsubCount(), 1);
+    }
+
+    // ================= 新功能：正文上链 / 抽成 / 自愈补救 =================
+
+    function test_reportTextOnChain_andHashComputedByContract() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        CaseLedger.Record memory before = ledger.getRecord(caseId);
+        _ship(caseId);
+        _receive(caseId, before.lab);
+        _report(caseId, before.lab);
+        CaseLedger.Record memory r = ledger.getRecord(caseId);
+        assertEq(r.reportText, REPORT_TEXT, "full text readable on chain");
+        assertEq(r.reportHash, keccak256(bytes(REPORT_TEXT)), "hash matches text");
+    }
+
+    function test_report_emptyAndOversizeRejected() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        address drawn = ledger.getRecord(caseId).lab;
+        _ship(caseId);
+        _receive(caseId, drawn);
+        vm.prank(drawn);
+        vm.expectRevert(CaseLedger.EmptyReport.selector);
+        ledger.submitReport(caseId, "");
+        string memory tooLong = new string(20001);
+        vm.prank(drawn);
+        vm.expectRevert(CaseLedger.ReportTooLong.selector);
+        ledger.submitReport(caseId, tooLong);
+    }
+
+    function test_reportHashNotTrustingCaller() public {
+        // 同一份正文，调用方"声称"的 hash 不存在了——签名只有正文，指纹合约自算
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        address drawn = ledger.getRecord(caseId).lab;
+        _ship(caseId);
+        _receive(caseId, drawn);
+        vm.prank(drawn);
+        ledger.submitReport(caseId, REPORT_TEXT);
+        assertEq(ledger.getRecord(caseId).reportHash, keccak256(bytes(REPORT_TEXT)));
+    }
+
+    function test_feeOnPayout_goesToDeployer() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        address deployer = funding.OWNER(); // 部署钱包（本测试里是 this）
+        uint256 balBefore = deployer.balance;
+        CaseLedger.Record memory before = ledger.getRecord(caseId);
+        _ship(caseId);
+        _receive(caseId, before.lab);
+        _report(caseId, before.lab);
+        uint256 bounty = funding.tierTarget(TIER_FULL);
+        assertEq(deployer.balance - balBefore, bounty / 100, "deployer gets 1% fee");
+    }
+
+    function test_feeOnNormalRefund_goesToDeployer() public {
+        uint256 caseId = funding.createCase(SUBJECT, TIER_FULL);
+        address funder = address(0x777);
+        vm.deal(funder, 1 ether);
+        vm.prank(funder);
+        funding.fund{ value: 0.0003 ether }(caseId);
+        address deployer = funding.OWNER();
+        uint256 deployerBefore = deployer.balance;
+        uint256 funderBefore = funder.balance;
+
+        vm.prank(address(system));
+        reactive.react(_fundedLog(caseId, keccak256(bytes(SUBJECT)), TIER_FULL, block.timestamp, 12345));
+        _deliverLast();
+        _warpPast(5 minutes + 1);
+        vm.prank(address(system));
+        reactive.react(_cronLog());
+        _deliverLast();
+
+        uint256 bounty = 0.0003 ether;
+        assertEq(funder.balance - funderBefore, bounty - bounty / 100, "funder gets 99%");
+        assertEq(deployer.balance - deployerBefore, bounty / 100, "deployer gets 1%");
+    }
+
+    function test_lateCallback_noFeeNoSlash() public {
+        // 段③超时，但回调迟到 5 分钟（故障后补扫）→ 全额退款、不抽成、不罚押金
+        uint256 caseId = funding.createCase(SUBJECT, TIER_FULL);
+        address funder = address(0x888);
+        vm.deal(funder, 1 ether);
+        vm.prank(funder);
+        funding.fund{ value: 0.0003 ether }(caseId);
+        address deployer = funding.OWNER();
+        uint256 deployerBefore = deployer.balance;
+        uint256 funderBefore = funder.balance;
+
+        vm.prank(address(system));
+        reactive.react(_fundedLog(caseId, keccak256(bytes(SUBJECT)), TIER_FULL, block.timestamp, 12345));
+        _deliverLast();
+        address drawn = ledger.getRecord(caseId).lab;
+        uint256 stakeBefore = funding.stakes(drawn);
+        _ship(caseId);
+        _receive(caseId, drawn);
+
+        // 跳过第③段 5 分钟窗口 + 5 分钟迟到
+        _warpPast(10 minutes + 1);
+        bytes memory payload = abi.encodeWithSignature("onTimeout(address,uint256)", address(0), caseId);
+        (bool ok, ) = proxy.deliver(address(ledger), address(reactive), payload);
+        require(ok, "late callback delivered");
+
+        assertTrue(funding.getCase(caseId).refunded);
+        assertEq(funder.balance - funderBefore, 0.0003 ether, "100% refund on late");
+        assertEq(deployer.balance - deployerBefore, 0, "no fee on late");
+        assertEq(funding.stakes(drawn), stakeBefore, "no slash on late");
+    }
+
+    function test_forceVoid_forceRefund() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        bytes memory payload = abi.encodeWithSignature("onForceVoid(address,uint256)", address(0), caseId);
+        (bool ok, ) = proxy.deliver(address(ledger), address(reactive), payload);
+        require(ok, "force void delivered");
+        assertTrue(funding.getCase(caseId).refunded, "force void refunded");
+    }
+
+    function test_forceSettle_ownerOnly_andFaultNoFee() public {
+        uint256 caseId = funding.createCase(SUBJECT, TIER_FULL);
+        address funder = address(0x999);
+        vm.deal(funder, 1 ether);
+        vm.prank(funder);
+        funding.fund{ value: 0.0003 ether }(caseId);
+        vm.prank(address(system));
+        reactive.react(_fundedLog(caseId, keccak256(bytes(SUBJECT)), TIER_FULL, block.timestamp, 12345));
+        _deliverLast();
+        address deployer = funding.OWNER();
+        uint256 deployerBefore = deployer.balance;
+        uint256 funderBefore = funder.balance;
+
+        // 非 owner 不能喊
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(CaseLedger.NotOwner.selector);
+        ledger.forceSettle(caseId, true);
+
+        // owner 走故障分支：全额退、不抽成
+        vm.prank(deployer);
+        ledger.forceSettle(caseId, true);
+        assertEq(funder.balance - funderBefore, 0.0003 ether, "100% refund");
+        assertEq(deployer.balance - deployerBefore, 0, "owner gets no fee in fault mode");
+    }
+
+    function test_forceSettle_normalBranch_requiresTimeout() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        vm.prank(funding.OWNER());
+        vm.expectRevert(CaseLedger.NotTimedOut.selector);
+        ledger.forceSettle(caseId, false); // 还没到点，正常分支必须拒绝
+    }
+
+    function test_retryCallback_anyoneCanCall_andIdempotent() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL); // onDrawn 回调已存底
+        uint256 reqBefore = system.requestCount();
+        vm.prank(address(0xABC)); // 任何人
+        reactive.retryCallback(caseId);
+        assertEq(system.requestCount(), reqBefore + 1, "callback re-sent");
+        // 重发到账本后不重复结算（幂等）
+        _deliverLast();
+        assertEq(ledger.drawnCount(), 1, "no double draw");
+    }
+
+    function test_retryCallback_noSavedPayload() public {
+        vm.expectRevert(DrawReactive.NoSavedCallback.selector);
+        reactive.retryCallback(999);
+    }
+
+    function test_pauseCompensated_shiftsDeadline() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        CaseLedger.Record memory r0 = ledger.getRecord(caseId);
+        // 走完整流程进入段③
+        _ship(caseId);
+        _receive(caseId, r0.lab);
+        uint256 oldDeadline = ledger.getRecord(caseId).deadline;
+        bytes memory payload = abi.encodeWithSignature(
+            "onPauseCompensated(address,uint256,uint256)", address(0), caseId, 300
+        );
+        (bool ok, ) = proxy.deliver(address(ledger), address(reactive), payload);
+        require(ok, "pause callback delivered");
+        assertEq(ledger.getRecord(caseId).deadline, oldDeadline + 300, "deadline shifted by pause");
+        assertEq(ledger.compensatedPause(caseId), 300);
+    }
+
+    function test_watchListShrinks_afterClear() public {
+        uint256 c1 = _createFundDraw(111, TIER_FULL);
+        uint256 c2 = _createFundDraw(222, TIER_FULL);
+        assertEq(reactive.watchList().length, 2);
+        _ship(c1);
+        _receive(c1, ledger.getRecord(c1).lab);
+        _report(c1, ledger.getRecord(c1).lab);
+        assertEq(reactive.watchList().length, 1, "array shrinks, not just dead slot");
+        assertEq(reactive.activeCases(), 1);
+    }
+
+    // ================= 5/5/5 窗口 + 押金门槛 / 追加充值 / 退出取回 =================
+
+    function test_windowsAreFiveFiveFive_andHardCapIsThirty() public {
+        assertEq(ledger.SHIP_WINDOW(), 5 minutes, "ledger ship");
+        assertEq(ledger.RECEIVE_WINDOW(), 5 minutes, "ledger receive");
+        assertEq(ledger.REPORT_WINDOW(), 5 minutes, "ledger report");
+        assertEq(reactive.SHIP_WINDOW(), 5 minutes, "reactive ship");
+        assertEq(reactive.RECEIVE_WINDOW(), 5 minutes, "reactive receive");
+        assertEq(reactive.REPORT_WINDOW(), 5 minutes, "reactive report");
+        assertEq(reactive.MAX_WATCH(), 30 minutes, "hard cap is 30 minutes");
+        assertGt(
+            reactive.MAX_WATCH(),
+            ledger.SHIP_WINDOW() + ledger.RECEIVE_WINDOW() + ledger.REPORT_WINDOW(),
+            "hard cap must exceed the 15-minute normal run"
+        );
+    }
+
+    function test_stakeThreshold_isThreeMilliETH_whileSlashIsOneTenth() public {
+        assertEq(funding.MIN_STAKE(), 0.003 ether, "registration minimum");
+        assertEq(funding.SLASH_AMOUNT(), 0.0003 ether, "slash per timeout");
+        assertEq(funding.stakeAmount(), 0.0003 ether, "eligibility line = one slash");
+        assertEq(funding.stakes(labA), 0.003 ether, "registered lab paid the minimum");
+    }
+
+    function test_registerLab_belowThresholdReverted_overpayKept() public {
+        address poor = address(0xD1);
+        vm.deal(poor, 1 ether);
+        vm.prank(poor);
+        vm.expectRevert(CaseFunding.BadStake.selector);
+        ledger.registerLab{ value: 0.0029 ether }(15);
+
+        address rich = address(0xD2);
+        vm.deal(rich, 1 ether);
+        vm.prank(rich);
+        ledger.registerLab{ value: 0.01 ether }(15);
+        assertEq(funding.stakes(rich), 0.01 ether, "overpay stays on the stake ledger");
+    }
+
+    function test_addStake_anyoneCanTopUp_withoutReRegistration() public {
+        address donor = address(0xD3);
+        vm.deal(donor, 1 ether);
+        uint256 before = funding.stakes(labA);
+        vm.prank(donor);
+        ledger.addStake{ value: 0.007 ether }(labA);
+        assertEq(funding.stakes(labA), before + 0.007 ether, "stake accumulated");
+        assertEq(ledger.labLength(), 3, "no extra lab entry, no remove/register needed");
+    }
+
+    function test_addStake_rejectsZeroAndUnknownLab() public {
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(CaseLedger.EmptyTopUp.selector);
+        ledger.addStake{ value: 0 }(labA);
+
+        address stranger = address(0xD4);
+        vm.expectRevert(CaseLedger.LabNotActiveForTopUp.selector);
+        ledger.addStake{ value: 0.001 ether }(stranger);
+    }
+
+    function test_withdrawStake_guardsAndSuccessPath() public {
+        vm.prank(labA);
+        vm.expectRevert(CaseLedger.LabNotRemoved.selector);
+        ledger.withdrawStake();
+
+        vm.prank(labA);
+        ledger.removeLab();
+
+        vm.prank(labA);
+        vm.expectRevert(CaseLedger.WithdrawTooEarly.selector);
+        ledger.withdrawStake();
+
+        vm.roll(block.number + 201);
+        uint256 expected = funding.stakes(labA);
+        uint256 balBefore = labA.balance;
+        vm.prank(labA);
+        ledger.withdrawStake();
+        assertEq(funding.stakes(labA), 0, "stake cleared");
+        assertEq(labA.balance - balBefore, expected, "full remaining stake returned");
+
+        vm.prank(labA);
+        vm.expectRevert(CaseFunding.NothingToWithdraw.selector);
+        ledger.withdrawStake();
+    }
+
+    function test_topUpThenTimeout_onlyOneSlashAmountDeducted() public {
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        address drawn = ledger.getRecord(caseId).lab;
+        vm.deal(address(this), 1 ether);
+        ledger.addStake{ value: 0.007 ether }(drawn);
+        uint256 stakeBefore = funding.stakes(drawn);
+        _ship(caseId);
+        _receive(caseId, drawn);
+
+        _warpPast(5 minutes + 1);
+        vm.prank(address(system));
+        reactive.react(_cronLog());
+        _deliverLast();
+
+        assertTrue(funding.getCase(caseId).refunded, "timed out and refunded");
+        assertEq(stakeBefore - funding.stakes(drawn), funding.SLASH_AMOUNT(), "only one slash amount taken");
+        assertGt(funding.stakes(drawn), funding.stakeAmount(), "lab keeps eligibility after one timeout");
+    }
+
+    function test_minStakeRegistration_survivesOneTimeout() public {
+        // 只交登记下限 0.003 的实验室，超时一次后必须仍有资格接单（能扛 10 次）
+        uint256 caseId = _createFundDraw(12345, TIER_FULL);
+        address drawn = ledger.getRecord(caseId).lab;
+        assertEq(funding.stakes(drawn), funding.MIN_STAKE(), "registered with exactly the minimum");
+        _ship(caseId);
+        _receive(caseId, drawn);
+        _warpPast(5 minutes + 1);
+        vm.prank(address(system));
+        reactive.react(_cronLog());
+        _deliverLast();
+
+        assertEq(funding.stakes(drawn), funding.MIN_STAKE() - funding.SLASH_AMOUNT(), "exactly one slash deducted");
+        assertGe(funding.stakes(drawn), funding.stakeAmount(), "remaining stake still meets eligibility line");
+        assertEq(ledger.eligibleCount(TIER_FULL), 3, "all three labs still eligible after one timeout");
     }
 }

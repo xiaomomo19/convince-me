@@ -53,6 +53,18 @@ export function ActivityCard({ caseData, relation, relationKey }) {
         </div>
       )}
 
+      {/* 无人接单退款：把「为什么退」写在列表卡片上，不用点进详情才知道。 */}
+      {caseData.chainCase && caseData.result?.reason === 'no_lab' && !caseData.result?.faultReason && (
+        <div className="activity-refund-reason">
+          <i aria-hidden="true" />
+          <span>{t(
+            caseData.labHealth?.shortfall?.length
+              ? 'card.refundNoLab'
+              : 'card.refundNoLabOther',
+          )}</span>
+        </div>
+      )}
+
       <div className="activity-foot">
         <span className="activity-detail">{t(state.isDemo ? 'card.demo' : 'card.chain', { id: caseData.id })}</span>
         <button

@@ -5,19 +5,19 @@ import { DATASOURCE, DEMO_SPEED, isDemoMode } from '../services/runtimeConfig.js
 
 export { DATASOURCE }
 
-// 模拟模式可用 ?speed=N 压缩窗口，便于快速点一遍；真链模式永远是合约的 2/2/1。
+// 模拟模式可用 ?speed=N 压缩窗口，便于快速点一遍；真链模式永远是合约的 5/5/5。
 const speed = isDemoMode ? DEMO_SPEED : 1
 
 // 三段时长（毫秒）。倒计时起点取 phaseStartedAt 绝对时间戳。
 // 与 CaseLedger / DrawReactive 的 SHIP_WINDOW / RECEIVE_WINDOW / REPORT_WINDOW 一致。
 export const PHASE_DURATION_MS = {
-  AWAIT_SHIP: 120000 / speed, // ① 待送达 2 分钟
-  AWAIT_RECEIVE: 120000 / speed, // ② 待接收 2 分钟
-  AWAIT_REPORT: 60000 / speed, // ③ 待交报告 1 分钟
+  AWAIT_SHIP: 300000 / speed, // ① 待送达 5 分钟
+  AWAIT_RECEIVE: 300000 / speed, // ② 待接收 5 分钟
+  AWAIT_REPORT: 300000 / speed, // ③ 待交报告 5 分钟
 }
 
-// 对齐 DrawReactive.MAX_WATCH：单笔待办看护超过 8 分钟视为异常，强制结算并退订。
-export const MAX_WATCH_MS = 8 * 60 * 1000 / speed
+// 对齐 DrawReactive.MAX_WATCH：单笔待办看护超过 30 分钟视为异常，强制结算并退订。
+export const MAX_WATCH_MS = 30 * 60 * 1000 / speed
 
 // 归零后模拟 Cron tick + 回调的延迟，让镜头先看到 00:00 再看到结果卡。
 export const TIMEOUT_CALLBACK_DELAY_MS = 1000
@@ -27,7 +27,7 @@ export const MAX_PAYOUT_ETH = 0.0006
 export const MAX_TOTAL_SETTLED_ETH = 0.01
 
 // 档位金额（ETH）。2026-11-27 合约侧已从 3 位小数降到 4 位小数，这里同步：
-// CaseFunding._tierTargets = 0.0001 / 0.0002 / 0.0003 / 0.0003，STAKE = 0.0003。
+// CaseFunding._tierTargets = 0.0001 / 0.0002 / 0.0003 / 0.0003，MIN_STAKE = 0.003 / SLASH_AMOUNT = 0.0003。
 // 预付金 CALLBACK_FUND (0.002 ETH) 与 REACTIVE_FUND (0.5 lREACT) 是网络费用，与档位无关，前端不展示。
 // 显示口径统一走 utils/format.js 的 formatEth()（固定 4 位），别再写死 3 位小数。
 export const TIERS = [

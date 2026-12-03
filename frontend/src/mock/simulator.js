@@ -1,7 +1,7 @@
 // 纯函数本地状态机：不依赖 React / window / 链 SDK，Node 可以直接 import 跑回归。
 // 规则逐条对齐 src/CaseFunding.sol / CaseLedger.sol / DrawReactive.sol：
-//   档位金额 4 位小数、fund 不超募、三段 2/2/1、段①全额退不罚、段②默认接收、
-//   段③退款+罚押金按出资比例、权限校验、重复动作幂等、单笔/累计金额上限、8 分钟硬上限。
+//   档位金额 4 位小数、fund 不超募、三段 5/5/5、段①全额退不罚、段②默认接收、
+//   段③退款+罚押金按出资比例、权限校验、重复动作幂等、单笔/累计金额上限、30 分钟硬上限。
 // 这里不是「假装一下」：每一步的资金流、状态位、事件都按合约口径算。
 
 import { PHASE } from './phases.js'
@@ -421,7 +421,7 @@ export function applyAction(state, action, now = Date.now()) {
 }
 
 // 模拟 Cron tick：由 mockAdapter 每 250ms 调一次。
-// 到点才结算；段②只推进不结算；8 分钟硬上限强制结算并「退订」（对齐 DrawReactive.MAX_WATCH）。
+// 到点才结算；段②只推进不结算；30 分钟硬上限强制结算并「退订」（对齐 DrawReactive.MAX_WATCH）。
 export function advanceTimeouts(state, now = Date.now()) {
   const cases = { ...state.cases }
   let eventCounter = state.eventCounter || 0

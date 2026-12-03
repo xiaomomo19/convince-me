@@ -49,6 +49,12 @@ export function RoundTimeline({ caseData }) {
                 ) : (
                   <span className="round-item-report">{t('round.none')}</span>
                 )}
+                {/* 无人接单退款：在每一轮上直接标出原因，不用点开结果卡才知道。 */}
+                {item.chainCase && item.result?.reason === 'no_lab' && !item.result?.faultReason && (
+                  <span className="round-item-reason">
+                    {t(item.labHealth?.shortfall?.length ? 'card.refundNoLab' : 'card.refundNoLabOther')}
+                  </span>
+                )}
                 <span className="round-item-time">{formatTime(item.createdAt)}</span>
               </div>
             </article>

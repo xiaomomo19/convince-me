@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { keccak256, toHex, isHex } from 'viem'
+import { keccak256, toHex } from 'viem'
 import { ACTION } from '../state/demoReducer.js'
 import { availableActions, idleReason, roleInCase } from '../state/selectors.js'
 import { STAKE_ETH } from '../mock/demoConfig.js'
@@ -33,17 +33,18 @@ export function ActionPanel({ caseData }) {
       return
     }
     if (item.type === 'SUBMIT_REPORT') {
-      const hash = reportHash.trim()
-      if (!isHex(hash, { size: 32 })) {
-        setHashError('action.hashError')
+      // 正文上链后指纹由合约按全文自算，前端不再要求手填 hash；正文必填即可。
+      const text = reportText.trim()
+      if (!text) {
+        setHashError('action.needText')
         return
       }
       setHashError('')
       dispatch({
         ...base,
         type: item.type,
-        reportHash: hash,
-        reportText: reportText.trim() || undefined,
+        reportHash: keccak256(toHex(text)), // 仅作本机缓存 key，链上会自算同值
+        reportText: text,
       })
       return
     }

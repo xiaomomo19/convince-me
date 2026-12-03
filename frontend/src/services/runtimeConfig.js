@@ -1,7 +1,7 @@
 // 运行期开关：URL 参数优先于 .env，不用改配置文件就能切演示模式。
 //   ?demo=mock            强制本地模拟（不连链、不连 MetaMask）
 //   ?demo=chain           强制真链（读 frontend/.env 的合约地址）
-//   &speed=10             把三段 2/2/1 分钟按倍速压缩，方便快速点一遍
+//   &speed=10             把三段 5/5/5 分钟按倍速压缩，方便快速点一遍
 // 没有任何参数时完全沿用原来的 VITE_DATASOURCE 行为。
 
 const env = import.meta.env || {}

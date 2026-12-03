@@ -15,6 +15,25 @@ export function ResultCard({ caseData }) {
   const isRefund = result.type === 'refund'
   const title = result.titleKey ? t(result.titleKey) : msg(result.title)
   const canOpenReport = !isRefund && Boolean(caseData.reportHash)
+  const faultKey = {
+    late: 'result.faultLate',
+    force_void: 'result.faultVoid',
+    force_settle: 'result.faultSettle',
+  }[result.faultReason]
+  const faultReasonLabel = result.faultReason
+    ? (faultKey ? t(faultKey) : result.faultReason)
+    : null
+
+  // 「无人接单」退款：链上事实（抽签时没有合格实验室）始终显示，不随当前押金状态消失；
+  // 押金体检只是「当前状态」，用「当前检查」措辞，不倒推当时一定就是这个原因。
+  const health = caseData.labHealth
+  const noLabCase = isRefund && caseData.chainCase && result.reason === 'no_lab'
+    && !result.faultReason && Boolean(health)
+  const short = Boolean(health?.shortfall?.length)
+  const required = formatEth(health?.requiredEth || 0)
+  const causeKey = !health?.anyEligible
+    ? (short ? 'result.noLabCause' : 'result.noLabCauseOther')
+    : 'result.noLabRecovered'
 
   return (
     <section className={`card result-card ${isRefund ? 'result-refund' : 'result-success'}`}>
@@ -22,9 +41,39 @@ export function ResultCard({ caseData }) {
         <div className="result-icon" aria-hidden="true">{isRefund ? '!' : '✓'}</div>
         <div>
           <div className="result-title">{title}</div>
-          <div className="result-sub">{isRefund ? t('result.refundSub') : t('result.payoutSub')}</div>
+          <div className="result-sub">{result.reason === 'no_lab' && !result.faultReason
+            ? t('result.noLabSub')
+            : (isRefund ? t('result.refundSub') : t('result.payoutSub'))}</div>
+          {faultReasonLabel && (
+            <div className="result-fault-reason">{t('result.faultReason')}：{faultReasonLabel}</div>
+          )}
         </div>
       </div>
+
+      {noLabCase && (
+        <div className="result-nolab-cause">
+          <p>{t(causeKey, {
+            n: short ? health.shortfall.length : health.total,
+            required,
+          })}</p>
+          {short && (
+            <ul>
+              {health.shortfall.map((lab) => (
+                <li key={lab.address}>
+                  {t('result.labStakeLine', {
+                    label: name(lab.label),
+                    stake: formatEth(lab.stakeEth),
+                    required,
+                  })}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!health.anyEligible && (
+            <p className="result-nolab-fix">{t('result.noLabFix', { required })}</p>
+          )}
+        </div>
+      )}
 
       <div className="flow-list">
         {result.flows.map((flow, index) => (

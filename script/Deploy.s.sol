@@ -99,7 +99,9 @@ contract RegisterLab is Script {
     function run() external {
         address ledger = vm.envAddress("LEDGER_ADDR");
         uint8 tierMask = uint8(vm.envOr("LAB_TIER_MASK", uint256(15)));
-        uint256 stake = CaseFunding(vm.envAddress("FUNDING_ADDR")).stakeAmount();
+        // 登记要交的是「登记下限」MIN_STAKE（0.003 ETH）；stakeAmount() 是接单资格线（0.0003），
+        // 拿它当登记金额会 revert BadStake。
+        uint256 stake = CaseFunding(vm.envAddress("FUNDING_ADDR")).MIN_STAKE();
         vm.startBroadcast(vm.envUint("PRIVATE_KEY")); // 用实验室自己的私钥
         CaseLedger(payable(ledger)).registerLab{ value: stake }(tierMask);
         vm.stopBroadcast();

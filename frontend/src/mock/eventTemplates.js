@@ -26,4 +26,6 @@ export const EVENT_META = {
   [EVENT_TYPE.TIMED_OUT]: { label: 'TimedOut', tone: 'bad', desc: 'Cron 判定超时' },
   [EVENT_TYPE.REFUNDED]: { label: 'Refunded', tone: 'warn', desc: '赏金原路退回出资人' },
   [EVENT_TYPE.LAB_SLASHED]: { label: 'LabSlashed', tone: 'bad', desc: '押金没收，按出资比例分给出资人' },
+  DeployerFee: { label: 'DeployerFee', tone: 'warn', desc: '部署人抽成' },
+  FaultRefund: { label: 'FaultRefund', tone: 'warn', desc: '平台异常，全额退款' },
 }

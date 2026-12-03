@@ -6,6 +6,7 @@ import { PhaseTimeline } from '../components/PhaseTimeline.jsx'
 import { ActionPanel } from '../components/ActionPanel.jsx'
 import { IdentitySwitcher } from '../components/IdentitySwitcher.jsx'
 import { ResultCard } from '../components/ResultCard.jsx'
+import { LabHealthBanner } from '../components/LabHealthBanner.jsx'
 import { EventFeed } from '../components/EventFeed.jsx'
 import { RoundTimeline } from '../components/RoundTimeline.jsx'
 import { caseStatusLabel, isAwaitingDraw, subjectRounds } from '../state/selectors.js'
@@ -63,6 +64,8 @@ export function DetailView() {
         </button>
         <span className="crumb-path">{t('detail.crumb', { id: caseData.id })}</span>
       </div>
+
+      <LabHealthBanner />
 
       <section className="case-hero">
         <div className="case-hero-head">

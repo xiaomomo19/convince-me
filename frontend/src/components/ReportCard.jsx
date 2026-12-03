@@ -48,7 +48,13 @@ export function ReportCard({ caseData, selectable = false }) {
 
       {caseData.report?.fullText ? (
         <>
-          <div className="report-summary">{caseData.report.local ? t('report.localLead') : caseData.report.summary}</div>
+          <div className="report-summary">
+            {caseData.report.onChain
+              ? t('report.chainLead')
+              : caseData.report.local
+                ? t('report.localLead')
+                : caseData.report.summary}
+          </div>
           {items.length > 0 && (
             <table className="report-table">
               <thead>
@@ -74,7 +80,7 @@ export function ReportCard({ caseData, selectable = false }) {
           {!caseData.report.local && caseData.report.conclusion && (
             <div className="report-conclusion"><strong>{t('report.conclusion')}</strong>{caseData.report.conclusion}</div>
           )}
-          <div className="report-local-note">{t('report.localNote')}</div>
+          <div className="report-local-note">{t(caseData.report.onChain ? 'report.chainNote' : 'report.localNote')}</div>
         </>
       ) : (
         <div className="report-summary muted">{t('report.hashOnly')}</div>

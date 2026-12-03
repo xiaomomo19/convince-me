@@ -175,6 +175,33 @@ a { color: var(--stamp-deep); }
 .emphasis { color: var(--stamp-deep); font-weight: 700; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---- 滚动条：细圆角滑块，贴合炭灰底；悬停才亮黄绿。落地页另有规则隐藏。 ---- */
+html {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(223, 242, 90, 0.78);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* 档案体例：等宽小标签 */
 .eyebrow {
   font-family: var(--font-mono);

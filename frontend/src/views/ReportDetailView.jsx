@@ -31,11 +31,12 @@ function copyText(text) {
   return navigator.clipboard.writeText(text).catch(() => { fallback() })
 }
 
-// 正文取数：本机存的优先（那是提交时真实保存的）；
-// 本机没有才按链上指纹找内置演示文本，并且当场重算指纹复核，一致才展示。
+// 正文取数优先级：① 链上全文（新单，权威）→ ② 本机存的（旧单）→ ③ 内置演示文本（旧单兜底，重算指纹复核）。
 // 内置文本若被改动，指纹必然对不上，页面就只显示指纹、不显示正文。
 function resolveReportText(caseData) {
-  const local = caseData.report?.fullText
+  const report = caseData.report
+  if (report?.onChain && report.fullText) return { text: report.fullText, source: 'chain' }
+  const local = report?.fullText
   if (local) return { text: local, source: 'local' }
   const hash = caseData.reportHash
   const builtin = builtinReportByHash(hash)
@@ -148,11 +149,11 @@ export function ReportDetailView() {
             {fullText ? (
               <>
                 <p className="report-local-lead">
-                  {t(textSource === 'builtin' ? 'report.builtinLead' : 'report.localLead')}
+                  {t(textSource === 'chain' ? 'report.chainLead' : textSource === 'builtin' ? 'report.builtinLead' : 'report.localLead')}
                 </p>
                 <pre className="report-fulltext">{fullText}</pre>
                 <p className="report-local-note">
-                  {t(textSource === 'builtin' ? 'report.builtinNote' : 'report.localNote')}
+                  {t(textSource === 'chain' ? 'report.chainNote' : textSource === 'builtin' ? 'report.builtinNote' : 'report.localNote')}
                 </p>
               </>
             ) : (
