@@ -29,7 +29,7 @@ export const PHASE_META = {
   },
   [PHASE.AWAIT_RECEIVE]: {
     title: '② 待接收',
-    hint: '等待接收；不点则 5 分钟后自动接收',
+    hint: '等待接收；到点不点则自动接收',
     timeoutText: '超时：默认已接收，进入第③段',
     durationMs: PHASE_DURATION_MS.AWAIT_RECEIVE,
   },

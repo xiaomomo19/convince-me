@@ -5,6 +5,7 @@ import { useDemo } from '../state/DemoContext.jsx'
 import { ActivityCard } from '../components/ActivityCard.jsx'
 import { LabHealthBanner } from '../components/LabHealthBanner.jsx'
 import { IdentitySwitcher } from '../components/IdentitySwitcher.jsx'
+import { DemoGuide } from '../components/DemoGuide.jsx'
 import { DEFAULT_TIER, TIERS } from '../mock/demoConfig.js'
 import { formatEth } from '../utils/format.js'
 import { useI18n } from '../i18n/LocaleContext.jsx'
@@ -98,6 +99,7 @@ export function ActivitiesView() {
       </section>
 
       {demo && <div className="demo-hint">{t('demo.hint')}</div>}
+      {demo && <DemoGuide />}
       {demo && <IdentitySwitcher />}
       <LabHealthBanner />
 

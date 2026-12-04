@@ -5,6 +5,7 @@ import { CaseCard } from '../components/CaseCard.jsx'
 import { PhaseTimeline } from '../components/PhaseTimeline.jsx'
 import { ActionPanel } from '../components/ActionPanel.jsx'
 import { IdentitySwitcher } from '../components/IdentitySwitcher.jsx'
+import { DemoGuide } from '../components/DemoGuide.jsx'
 import { ResultCard } from '../components/ResultCard.jsx'
 import { LabHealthBanner } from '../components/LabHealthBanner.jsx'
 import { EventFeed } from '../components/EventFeed.jsx'
@@ -65,6 +66,7 @@ export function DetailView() {
         <span className="crumb-path">{t('detail.crumb', { id: caseData.id })}</span>
       </div>
 
+      {state.isDemo && <DemoGuide caseData={caseData} />}
       <LabHealthBanner />
 
       <section className="case-hero">

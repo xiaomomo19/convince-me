@@ -5494,3 +5494,11 @@ html[data-locale="en"] .ps-why-title-run {
   font-weight: 500;
 }
 
+.demo-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.demo-guide > span { flex: 1 1 320px; }
+

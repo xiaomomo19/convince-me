@@ -9,7 +9,7 @@
 | 想看什么 | 去哪 |
 |---|---|
 | **直接看 / 直接点** | [在线网站](https://convince-me-frontend.vercel.app/) · [演示视频](https://youtu.be/vt_OPFZOHyk) |
-| **没有钱包也能玩** | [交互模拟](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10) — 本地状态机，同一套规则，10 倍速，不用 MetaMask |
+| **没有钱包也能玩** | [交互模拟](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=2) — 本地状态机，同一套规则，2 倍速，不用 MetaMask |
 | 30 秒知道这项目在干嘛 | [一句话](#一句话) · [流程](#流程) |
 | 凭什么信它 | [为什么可信](#为什么可信) · [架构](#架构) |
 | **真的跑起来了吗** | [真链验证](#真链验证)（合约地址 + 3 个真实案例） |
@@ -174,7 +174,7 @@ npm install
 npm run dev        # http://localhost:5173/
 ```
 
-不想装环境？直接用上表的[在线网站](https://convince-me-frontend.vercel.app/)或[免钱包模拟](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10)。
+不想装环境？直接用上表的[在线网站](https://convince-me-frontend.vercel.app/)或[免钱包模拟](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=2)。
 
 > ⚠️ 部署踩过的坑（环境变量优先级、广播记录残留要用 `--start-fresh`、私钥行尾注释）与完整演示操作，见 [docs/RUNBOOK.zh.md](docs/RUNBOOK.zh.md)。
 

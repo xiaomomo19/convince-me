@@ -22,15 +22,15 @@ npm install
 npm run dev        # http://localhost:5173/
 ```
 
-`npm run build` 出静态包到 `dist/`（当前 1354 个模块，主 chunk 623 KB）。`index.html` 引 Google Fonts 的 Inter Tight，断网时只是字体回退，功能不依赖 CDN；`<link rel="icon" href="data:,">` 是刻意留空，避免多一次 favicon 404 请求。
+`npm run build` 出静态包到 `dist/`（主 chunk 约 624 KB）。`index.html` 引 Google Fonts 的 Inter Tight，断网时只是字体回退，功能不依赖 CDN。网站图标用方案 A「复检印章」：`public/` 下有 `favicon.svg`、`favicon.ico`（16/32/48/64）、16–512 各尺寸 PNG 与 `apple-touch-icon.png`，`theme-color` 为 `#202020`；16px 是单独画的位图，避免细线条在小尺寸糊掉。
 
 ## 免钱包一键模拟
 
 **给地址加参数就能进模拟模式**，真链模式不受影响：
 
 ```
-https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10
-http://localhost:5173/?demo=mock&view=activities&speed=10
+https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=2
+http://localhost:5173/?demo=mock&view=activities&speed=2
 ```
 
 | 参数 | 作用 |
@@ -38,7 +38,7 @@ http://localhost:5173/?demo=mock&view=activities&speed=10
 | `demo=mock` | 本地状态机，不连链、不要 MetaMask、不碰私钥 |
 | `demo=chain` | 强制回真链（读 `frontend/.env` 的三个地址） |
 | `view=activities` | 一打开就落在活动中心，省一次点击 |
-| `speed=10` | 三段 5/5/5 分钟压缩 10 倍（30/30/30 秒），可填 1–60；不填就是真实时长 |
+| `speed=2` | 三段 5/5/5 分钟压缩 2 倍（每段 2.5 分钟），可填 1–60；不填就是真实时长 |
 
 不带任何参数 = 沿用 `VITE_DATASOURCE` 的行为。真链链路（`chainAdapter.js` / `chainConfig.js`）一行没改。
 
@@ -48,7 +48,8 @@ http://localhost:5173/?demo=mock&view=activities&speed=10
 2. 活动中心填标的、选档位 →「发起」→ 凑钱到目标金额，凑满瞬间抽签，进入①待送达。
 3. 发起人点「已送达」→ 中签实验室点「已接收」→ 进入③待交报告。
 4. **两条分支**：粘贴报告全文提交 → 赏金 99% 打给实验室、1% 给部署人；什么都不点 → 倒计时归零自动退款（赏金扣 1% 抽成后退回，段③另罚一份押金）。
-5. 想重来：右上角身份 →「重置演示」。
+5. 列表里抽中实验室的案例大多是**已结算的历史记录**，按设计不会再出现操作按钮。活动页和详情页的「演示指引」会写明当前阶段、该切哪个身份、下一步点什么；段②/③ 还有「一键切到中签实验室」快捷按钮。
+6. 想重来：右上角身份 →「重置演示」。
 
 模拟器在 `src/mock/simulator.js`，纯函数、无浏览器依赖。不开页面也能跑 6 组回归（含 1% 抽成、99%+1% 分账、30 分钟硬上限）：
 
@@ -164,9 +165,9 @@ src/
 ├── mock/        模拟状态机、演示配置、三段时长、演示种子案例
 ├── state/       demoReducer / selectors / DemoContext
 ├── services/    runtimeConfig（URL 参数）、datasource（唯一接缝）、chainAdapter（真链读写）、chainConfig（ABI 与地址）、clock
-├── i18n/        LocaleContext + messages.js（中英各 509 条）
+├── i18n/        LocaleContext + messages.js（中英各 519 条）
 ├── views/       LandingView / ActivitiesView / DetailView / ReportsView / CompareView / VerifyView / ReportDetailView
-├── components/  Header / ActionPanel / ResultCard / ReportCard / LabHealthBanner / LangSwitch 等
+├── components/  Header / ActionPanel / DemoGuide（演示指引）/ ResultCard / ReportCard / LabHealthBanner / LangSwitch 等
 └── utils/       format.js / reportParse.js（中英文报告解析）/ identity.js
 ```
 
@@ -176,7 +177,7 @@ src/
 2. `src/services/chainConfig.js`：viem client、地址、Funding / Ledger ABI（含 `getRecord` 12 字段、`stakes`、`addStake`）。
 3. `src/services/chainAdapter.js`：读 `getCase` / `getRecord` / `fundersOf` / `labAt` / `stakes` / `eligibleCount` 与事件日志；写 `createCase` / `fund` / `markShipped` / `confirmReceived` / `submitReport(uint256,string)`；报告全文到手即解析成检测表。
 4. `src/state/DemoContext.jsx`：链上动作转给数据源，UI 动作走本地 reducer；每 12 秒重读。
-5. `src/i18n/`：默认英文、可切中文，509 对文案与占位符一一对应。
+5. `src/i18n/`：默认英文、可切中文，519 对文案与占位符一一对应。
 
 合约重部署后必须同步 `frontend/.env` 的三个地址并重启 Vite，否则新 ABI 读旧合约会报 `Position ... is out of bounds`。Vercel 项目把 Root Directory 设为 `frontend` 即可，仓库里不需要 `vercel.json`。
 

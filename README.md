@@ -9,7 +9,7 @@
 | What you want | Where to go |
 |---|---|
 | **Try it / watch it** | [Live App](https://convince-me-frontend.vercel.app/) · [Demo Video](https://youtu.be/vt_OPFZOHyk) |
-| **No wallet needed** | [Interactive demo](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10) — local state machine, same rules, 10× faster, no MetaMask |
+| **No wallet needed** | [Interactive demo](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=2) — local state machine, same rules, 2× faster, no MetaMask |
 | Understand it in 30 seconds | [In One Sentence](#in-one-sentence) · [Flow](#flow) |
 | See why it can be trusted | [Why You Can Trust It](#why-you-can-trust-it) · [Architecture](#architecture) |
 | **Is it actually running?** | [Live On-Chain Verification](#live-on-chain-verification) (contract addresses + 3 real cases) |
@@ -174,7 +174,7 @@ npm install
 npm run dev        # http://localhost:5173/
 ```
 
-No setup at all? Use the [live app](https://convince-me-frontend.vercel.app/) or the [no-wallet simulator](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10) in the table above.
+No setup at all? Use the [live app](https://convince-me-frontend.vercel.app/) or the [no-wallet simulator](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=2) in the table above.
 
 > ⚠️ Deployment pitfalls (environment-variable precedence, stale broadcast records needing `--start-fresh`, trailing comments on private-key lines) and the full demo walkthrough: [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
