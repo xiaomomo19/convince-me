@@ -4,7 +4,7 @@ import { displayName } from '../utils/identity.js'
 import { useDemo } from '../state/DemoContext.jsx'
 import { useI18n } from '../i18n/LocaleContext.jsx'
 
-// 报告卡：链上只有指纹；本机保存了全文时才展示正文，并明确标注「未上链」。
+// 报告卡：正文唯一来源是链上报告全文；模拟模式显式标注为演示数据。
 export function ReportCard({ caseData, selectable = false }) {
   const { state, dispatch } = useDemo()
   const { t, name, subject } = useI18n()
@@ -49,11 +49,7 @@ export function ReportCard({ caseData, selectable = false }) {
       {caseData.report?.fullText ? (
         <>
           <div className="report-summary">
-            {caseData.report.onChain
-              ? t('report.chainLead')
-              : caseData.report.local
-                ? t('report.localLead')
-                : caseData.report.summary}
+            {t(state.isDemo ? 'report.demoLead' : 'report.chainLead')}
           </div>
           {items.length > 0 && (
             <table className="report-table">
@@ -77,13 +73,13 @@ export function ReportCard({ caseData, selectable = false }) {
               </tbody>
             </table>
           )}
-          {!caseData.report.local && caseData.report.conclusion && (
+          {caseData.report.conclusion && (
             <div className="report-conclusion"><strong>{t('report.conclusion')}</strong>{caseData.report.conclusion}</div>
           )}
-          <div className="report-local-note">{t(caseData.report.onChain ? 'report.chainNote' : 'report.localNote')}</div>
+          <div className="report-local-note">{t(state.isDemo ? 'report.demoNote' : 'report.chainNote')}</div>
         </>
       ) : (
-        <div className="report-summary muted">{t('report.hashOnly')}</div>
+        <div className="report-summary muted">{t('report.noText')}</div>
       )}
 
       <div className="report-fingerprint">

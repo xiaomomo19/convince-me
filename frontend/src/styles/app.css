@@ -4273,7 +4273,7 @@ body.is-landing {
   pointer-events: none;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.ps-lang[data-locale="en"] .ps-lang-thumb { transform: translateX(100%); }
+.ps-lang[data-locale="zh"] .ps-lang-thumb { transform: translateX(100%); }
 .ps-lang button {
   position: relative;
   z-index: 1;

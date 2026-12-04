@@ -1,12 +1,10 @@
 import { useState } from 'react'
-import { keccak256, toHex } from 'viem'
 import { ACTION, VIEW } from '../state/demoReducer.js'
 import { subjectRounds, caseStatusLabel } from '../state/selectors.js'
 import { formatEth, formatTime, shortenAddress } from '../utils/format.js'
 import { displayName } from '../utils/identity.js'
 import { useDemo } from '../state/DemoContext.jsx'
 import { useI18n } from '../i18n/LocaleContext.jsx'
-import { builtinReportByHash } from '../mock/builtinReports.js'
 
 function findCase(cases, id) {
   if (id == null || !cases) return null
@@ -31,25 +29,13 @@ function copyText(text) {
   return navigator.clipboard.writeText(text).catch(() => { fallback() })
 }
 
-// 正文取数优先级：① 链上全文（新单，权威）→ ② 本机存的（旧单）→ ③ 内置演示文本（旧单兜底，重算指纹复核）。
-// 内置文本若被改动，指纹必然对不上，页面就只显示指纹、不显示正文。
-function resolveReportText(caseData) {
+// 正文唯一来源：合约把报告全文与指纹一起写入链上 Record，前端不再做本机 / 内置备份回退。
+function resolveReportText(caseData, isDemo) {
   const report = caseData.report
-  if (report?.onChain && report.fullText) return { text: report.fullText, source: 'chain' }
-  const local = report?.fullText
-  if (local) return { text: local, source: 'local' }
-  const hash = caseData.reportHash
-  const builtin = builtinReportByHash(hash)
-  if (!builtin) return { text: null, source: null }
-  try {
-    const recomputed = keccak256(toHex(builtin.trim()))
-    if (recomputed.toLowerCase() !== String(hash).toLowerCase()) {
-      return { text: null, source: null }
-    }
-  } catch {
-    return { text: null, source: null }
-  }
-  return { text: builtin, source: 'builtin' }
+  if (!report?.fullText) return { text: null, source: null }
+  return isDemo
+    ? { text: report.fullText, source: 'demo' }
+    : { text: report.fullText, source: 'chain' }
 }
 
 export function ReportDetailView() {
@@ -88,7 +74,7 @@ export function ReportDetailView() {
   const status = caseStatusLabel(caseData)
   const lab = name(caseData.drawnLabLabel || displayName(caseData.drawnLabId))
   const creator = name(caseData.creatorLabel || displayName(caseData.creatorId))
-  const { text: fullText, source: textSource } = resolveReportText(caseData)
+  const { text: fullText, source: textSource } = resolveReportText(caseData, state.isDemo)
   const openActivityReport = () => dispatch({ type: ACTION.NAVIGATE, view: VIEW.ACTIVITY_REPORT, caseId: caseData.id })
 
   return (
@@ -149,17 +135,17 @@ export function ReportDetailView() {
             {fullText ? (
               <>
                 <p className="report-local-lead">
-                  {t(textSource === 'chain' ? 'report.chainLead' : textSource === 'builtin' ? 'report.builtinLead' : 'report.localLead')}
+                  {t(textSource === 'demo' ? 'report.demoLead' : 'report.chainLead')}
                 </p>
                 <pre className="report-fulltext">{fullText}</pre>
                 <p className="report-local-note">
-                  {t(textSource === 'chain' ? 'report.chainNote' : textSource === 'builtin' ? 'report.builtinNote' : 'report.localNote')}
+                  {t(textSource === 'demo' ? 'report.demoNote' : 'report.chainNote')}
                 </p>
               </>
             ) : (
               <div className="report-hash-only">
                 <strong>{t('report.noTextTitle')}</strong>
-                <p>{t('report.hashOnly')}</p>
+                <p>{t('report.noText')}</p>
               </div>
             )}
           </section>

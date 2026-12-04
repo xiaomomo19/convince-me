@@ -8,10 +8,10 @@ function initialLocale() {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY)
     if (saved === 'zh' || saved === 'en') return saved
-    const lang = window.navigator.language || 'zh'
-    return lang.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    // 评委多半是英文环境：首次打开默认英文；用户切换后仍按 localStorage 记忆。
+    return 'en'
   } catch {
-    return 'zh'
+    return 'en'
   }
 }
 

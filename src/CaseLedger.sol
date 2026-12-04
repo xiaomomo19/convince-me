@@ -217,7 +217,7 @@ contract CaseLedger is AbstractCallback {
             }
         }
 
-        // 无人声明能接该档 → 自动全额退款（同超时退款，不罚任何人）
+        // 无人声明能接该档 → 自动退款（同超时退款：赏金扣 1% 抽成后退回，不罚任何人）
         if (n == 0) {
             funding.refundTimeout(caseId_, address(0));
             emit NoLabRefund(caseId_);
@@ -335,7 +335,7 @@ contract CaseLedger is AbstractCallback {
     /// @notice 被 Reactive 的 Cron 回调：对超时且未交报告的 case 执行退款。
     ///         不无条件信任「回调到达即超时」：账本按自己记的三段时间戳复查确实到点，
     ///         防止 Lasna 侧判定出错 / 提前发回调时把钱错退错罚。
-    ///         罚谁看 shippedAt：样品没送达 → 全额退、不罚；已送达（含段②兜底）→ 罚押金。
+    ///         退款一律扣 1% 抽成；罚谁看 shippedAt：样品没送达 → 不罚押金；已送达（含段②兜底）→ 罚押金。
     ///         签名不加 lab 参数，省掉 Reactive 订 Drawn 事件。
     function onTimeout(address reactive_, uint256 caseId_) external onlyServiceProvider onlyCallbackSender(reactive_) {
         Record storage r = _records[caseId_];
@@ -405,9 +405,9 @@ contract CaseLedger is AbstractCallback {
     }
 
     /// @notice 人工兜底：Sepolia 侧结算彻底卡死时，owner 直接结算。
-    /// @dev    自带时间复查：只有确实到点（fault=false，正常超时）才允许按正常口径结算；
-    ///         fault=true 时只做无责退款（不抽成、不罚押金），owner 拿不到钱、也罚不了人。
-    ///         两条分支都不改变"到点才结"的底线，防 owner 提前把钱判给谁。
+    /// @dev    fault=false 自带时间复查：只有确实到点才按正常口径结算，防 owner 提前把钱判给谁。
+    ///         fault=true 只做无责退款（不抽成、不罚押金），不做「是否到点」复查；
+    ///         owner 拿不到钱、也罚不了人，这是测试网原型留到赛后收紧的已知边界。
     function forceSettle(uint256 caseId_, bool fault_) external onlyOwner {
         Record storage r = _records[caseId_];
         if (r.lab == address(0) || r.reportHash != bytes32(0) || r.refunded) revert CaseNotDrawn();

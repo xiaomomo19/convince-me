@@ -1,7 +1,7 @@
 // 真链适配器：读 Funding / Ledger，写操作由 MetaMask 签名。
 // 页面上看到的 case 全部来自链上；没有预置案例、没有模拟交易、没有模拟 Cron。
 
-import { formatEther, parseEther, getAddress, isHex } from 'viem'
+import { formatEther, parseEther, getAddress } from 'viem'
 import {
   isChainMode,
   FUNDING_ADDR,
@@ -29,24 +29,7 @@ import { syncChainClock } from './clock.js'
 const SHIP_WINDOW_MS = 5 * 60 * 1000
 const RECEIVE_WINDOW_MS = 5 * 60 * 1000
 
-const REPORT_KEY = (hash) => `convince-me:report:${String(hash).toLowerCase()}`
-
-function readLocalReport(hash) {
-  try {
-    return window.localStorage.getItem(REPORT_KEY(hash)) || null
-  } catch {
-    return null
-  }
-}
-
-function writeLocalReport(hash, text) {
-  try {
-    window.localStorage.setItem(REPORT_KEY(hash), text)
-  } catch {
-    // 浏览器禁用存储时不影响上链，只是全文不保留在本机。
-  }
-}
-
+// 报告全文只存链上：合约 submitReport(caseId, reportText) 把全文写进 Record，前端不落本机。
 const num = (value) => (value === undefined || value === null ? 0 : Number(value))
 const ether = (value) => Number(formatEther(value ?? 0n))
 const addr = (value) => value || ZERO_ADDRESS
@@ -182,7 +165,7 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
 
   const raised = ether(f.raised)
   const noLab = isZeroAddr(r.lab)
-  // 段①：发起人还没点「已送达」（shippedAt == 0）就超时 → 全额退款、谁都不罚。
+  // 段①：发起人还没点「已送达」（shippedAt == 0）就超时 → 赏金扣 1% 抽成后退回、不罚押金。
   // 与 CaseLedger.onTimeout 的口径一致：罚不罚只看 shippedAt，不看当前 phase。
   const noShip = !noLab && !num(r.shippedAt)
   const slash = !noLab && !noShip
@@ -219,7 +202,7 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
     type: 'refund',
     reason: noLab ? 'no_lab' : (noShip ? 'phase1_timeout' : 'phase3_timeout'),
     titleKey: noLab ? 'result.noLab' : (noShip ? 'result.noShip' : 'result.timeout'),
-    title: noLab ? '无人接单 · 自动退款' : (noShip ? '发起人未送达 · 全额退款，谁都不罚' : '超时退款 · 押金已罚没'),
+    title: noLab ? '无人接单 · 自动退款' : (noShip ? '发起人未送达 · 赏金扣 1% 抽成后退回，不罚押金' : '超时退款 · 押金已罚没'),
     flows,
   }
 }
@@ -227,21 +210,18 @@ function buildResult(f, r, funders, contributions, labIds, stakeEth) {
 function mapCase(f, r, funders, contributions, labIds, stakeEth, labHealth) {
   const phase = derivePhase(f, r)
   const reportHash = isZeroHash(r.reportHash) ? null : r.reportHash
-  // 正文上链后：链上全文为权威来源；旧单（合约升级前的演示单）才回退到本机/内置。
+  // 报告全文只从链上读：合约把全文与指纹一起写进 Record，前端不做本机 / 内置备份回退。
   // 全文到手就顺手解析出检测表和结论段：对比页靠 items 出表格，结论区也不再拿正文前 160 字充数。
   const onChainText = r.reportText && String(r.reportText).trim() ? r.reportText : null
-  const localText = onChainText ? null : (reportHash ? readLocalReport(reportHash) : null)
-  const fullText = onChainText || localText
-  const parsed = fullText ? parseReportText(fullText) : { items: [], conclusion: '' }
-  const report = fullText
+  const parsed = onChainText ? parseReportText(onChainText) : { items: [], conclusion: '' }
+  const report = onChainText
     ? {
-        summary: onChainText ? '报告全文已上链，公众可随时读取验证' : '本地保存的报告全文（旧单，链上只有指纹）',
+        summary: '报告全文已上链，公众可随时读取验证',
         // 解析器用 limit 作字段名，报告卡仍读 standard；两个都给，避免限值列空掉。
         items: parsed.items.map((row) => ({ ...row, standard: row.limit })),
         conclusion: parsed.conclusion,
-        fullText,
-        local: !onChainText,
-        onChain: Boolean(onChainText),
+        fullText: onChainText,
+        onChain: true,
       }
     : null
   const lab = addr(r.lab ?? r[2])
@@ -642,8 +622,6 @@ export async function dispatch(action) {
       if (!text || !String(text).trim()) {
         throw i18nError('error.badHash')
       }
-      const reportHash = action.reportHash
-      if (reportHash && isHex(reportHash, { size: 32 })) writeLocalReport(reportHash, text)
       hash = await wallet.writeContract({
         address: LEDGER_ADDR,
         abi: ledgerAbi,

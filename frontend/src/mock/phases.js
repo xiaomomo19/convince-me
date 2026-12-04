@@ -24,7 +24,7 @@ export const PHASE_META = {
   [PHASE.AWAIT_SHIP]: {
     title: '① 待送达',
     hint: '请发起人点「已送达」',
-    timeoutText: '超时：全额退款，谁都不罚',
+    timeoutText: '超时：赏金扣 1% 抽成后退回，不罚押金',
     durationMs: PHASE_DURATION_MS.AWAIT_SHIP,
   },
   [PHASE.AWAIT_RECEIVE]: {
@@ -35,13 +35,13 @@ export const PHASE_META = {
   },
   [PHASE.AWAIT_REPORT]: {
     title: '③ 待交报告',
-    hint: '请中签实验室提交报告指纹',
-    timeoutText: '超时：退款 + 押金罚给出资人',
+    hint: '请中签实验室提交报告全文',
+    timeoutText: '超时：赏金扣 1% 抽成后退回 + 押金罚给出资人',
     durationMs: PHASE_DURATION_MS.AWAIT_REPORT,
   },
   [PHASE.ENDED_SUCCESS]: {
     title: '已结束 · 已打赏金',
-    hint: '报告指纹已提交，赏金自动打给实验室',
+    hint: '报告全文已上链，赏金自动打给实验室',
     timeoutText: '',
   },
   [PHASE.ENDED_REFUND]: {

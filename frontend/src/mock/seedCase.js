@@ -163,15 +163,17 @@ export function seedCases() {
         type: 'payout',
         reason: 'report_submitted',
         titleKey: 'result.payout',
-        titleKey: 'result.payout',
         title: '报告已提交 · 赏金已发放',
-        flows: [{ fromKey: 'flow.pool', from: '赏金池', to: 'lab2', amountEth: 0.0003, labelKey: 'flow.payoutToLab', label: '赏金自动打给中签实验室' }],
+        flows: [
+          { fromKey: 'flow.pool', from: '赏金池', to: 'lab2', amountEth: 0.000297, labelKey: 'flow.payoutToLab99', label: '赏金的 99% 打给中签实验室' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'deployer', amountEth: 0.000003, labelKey: 'flow.deployerFee', label: '部署人抽成 1%', toLabel: '部署人' },
+        ],
       },
     }),
     [
       [EVENT_TYPE.CASE_CREATED, 'lab1', { key: 'detail.created', vars: { subject: '某河口水质', tier: 2, amount: '0.0003 ETH' } }],
       [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: '实验室 2' } }],
-      [EVENT_TYPE.REPORT_SUBMITTED, 'lab2', { key: 'detail.reportPaid', vars: { amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.REPORT_SUBMITTED, 'lab2', { key: 'detail.reportPaid', vars: { amount: '0.000297 ETH' } }],
     ],
   )
 
@@ -210,14 +212,17 @@ export function seedCases() {
         reason: 'report_submitted',
         titleKey: 'result.payout',
         title: '报告已提交 · 赏金已发放',
-        flows: [{ fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.0003, labelKey: 'flow.payoutToLab', label: '赏金自动打给中签实验室' }],
+        flows: [
+          { fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.000297, labelKey: 'flow.payoutToLab99', label: '赏金的 99% 打给中签实验室' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'deployer', amountEth: 0.000003, labelKey: 'flow.deployerFee', label: '部署人抽成 1%', toLabel: '部署人' },
+        ],
       },
     }),
     [
       [EVENT_TYPE.CASE_CREATED, 'lab2', { key: 'detail.reverifyOpen', vars: { subject: '某河口水质', round: 2 } }],
       [EVENT_TYPE.FUNDED, 'lab2', { key: 'detail.fundsReady', vars: { amount: '0.0003 ETH' } }],
       [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: '实验室 1' } }],
-      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', { key: 'detail.reportPaid', vars: { amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', { key: 'detail.reportPaid', vars: { amount: '0.000297 ETH' } }],
     ],
   )
 
@@ -289,8 +294,9 @@ export function seedCases() {
         titleKey: 'result.timeout',
         title: '超时退款 · 押金已罚没',
         flows: [
-          { fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.0001, labelKey: 'flow.refund', label: '赏金原路退回' },
-          { fromKey: 'flow.pool', from: '赏金池', to: 'creator', amountEth: 0.0002, labelKey: 'flow.refund', label: '赏金原路退回' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.000099, labelKey: 'flow.refundFee', label: '赏金扣 1% 抽成后原路退回' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'creator', amountEth: 0.000198, labelKey: 'flow.refundFee', label: '赏金扣 1% 抽成后原路退回' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'deployer', amountEth: 0.000003, labelKey: 'flow.deployerFee', label: '部署人抽成 1%', toLabel: '部署人' },
           { fromKey: 'flow.stake', from: '押金', to: 'lab1', amountEth: 0.0001, labelKey: 'flow.slash', label: '押金罚没分给出资人' },
           { fromKey: 'flow.stake', from: '押金', to: 'creator', amountEth: 0.0002, labelKey: 'flow.slash', label: '押金罚没分给出资人' },
         ],
@@ -299,7 +305,7 @@ export function seedCases() {
     [
       [EVENT_TYPE.CASE_CREATED, 'lab2', { key: 'detail.created', vars: { subject: '某工厂排放', tier: 2, amount: '0.0003 ETH' } }],
       [EVENT_TYPE.TIMED_OUT, 'system', { key: 'detail.stage3Timeout' }],
-      [EVENT_TYPE.REFUNDED, 'system', { key: 'detail.refunded', vars: { amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.REFUNDED, 'system', { key: 'detail.refunded', vars: { amount: '0.000297 ETH' } }],
     ],
   )
 
@@ -337,13 +343,16 @@ export function seedCases() {
         reason: 'report_submitted',
         titleKey: 'result.payout',
         title: '报告已提交 · 赏金已发放',
-        flows: [{ fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.0003, labelKey: 'flow.payoutToLab', label: '赏金自动打给中签实验室' }],
+        flows: [
+          { fromKey: 'flow.pool', from: '赏金池', to: 'lab1', amountEth: 0.000297, labelKey: 'flow.payoutToLab99', label: '赏金的 99% 打给中签实验室' },
+          { fromKey: 'flow.pool', from: '赏金池', to: 'deployer', amountEth: 0.000003, labelKey: 'flow.deployerFee', label: '部署人抽成 1%', toLabel: '部署人' },
+        ],
       },
     }),
     [
       [EVENT_TYPE.CASE_CREATED, 'creator', { key: 'detail.created', vars: { subject: '某厂区土壤', tier: 2, amount: '0.0003 ETH' } }],
       [EVENT_TYPE.DRAWN, 'system', { key: 'detail.drawn', vars: { lab: '实验室 1' } }],
-      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', { key: 'detail.reportPaid', vars: { amount: '0.0003 ETH' } }],
+      [EVENT_TYPE.REPORT_SUBMITTED, 'lab1', { key: 'detail.reportPaid', vars: { amount: '0.000297 ETH' } }],
     ],
   )
 

@@ -8,6 +8,8 @@
 
 | What you want | Where to go |
 |---|---|
+| **Try it / watch it** | [Live App](https://convince-me-frontend.vercel.app/) · [Demo Video](https://youtu.be/vt_OPFZOHyk) |
+| **No wallet needed** | [Interactive demo](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10) — local state machine, same rules, 10× faster, no MetaMask |
 | Understand it in 30 seconds | [In One Sentence](#in-one-sentence) · [Flow](#flow) |
 | See why it can be trusted | [Why You Can Trust It](#why-you-can-trust-it) · [Architecture](#architecture) |
 | **Is it actually running?** | [Live On-Chain Verification](#live-on-chain-verification) (contract addresses + 3 real cases) |
@@ -164,7 +166,15 @@ PRIVATE_KEY=$LAB1_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc
 PRIVATE_KEY=$LAB2_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc-url $SEPOLIA_RPC_URL --broadcast
 ```
 
-The address printed at each step goes back into `.env` as `FUNDING_ADDR` / `DRAW_REACTIVE_ADDR` / `LEDGER_ADDR`; **re-run `set -a; source .env; set +a`** before the next step. Each lab needs a ≥ 0.003 ETH stake and the list becomes effective after 100 blocks. For the front end, sync the three `VITE_*` addresses in `frontend/.env` and restart Vite.
+The address printed at each step goes back into `.env` as `FUNDING_ADDR` / `DRAW_REACTIVE_ADDR` / `LEDGER_ADDR`; **re-run `set -a; source .env; set +a`** before the next step. Each lab needs a ≥ 0.003 ETH stake and the list becomes effective after 100 blocks. For the front end, sync the three `VITE_*` addresses in `frontend/.env`, then:
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173/
+```
+
+No setup at all? Use the [live app](https://convince-me-frontend.vercel.app/) or the [no-wallet simulator](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10) in the table above.
 
 > ⚠️ Deployment pitfalls (environment-variable precedence, stale broadcast records needing `--start-fresh`, trailing comments on private-key lines) and the full demo walkthrough: [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
@@ -190,7 +200,7 @@ The address printed at each step goes back into `.env` as `FUNDING_ADDR` / `DRAW
 forge test --match-contract GuardrailsTest -vv   # 17 dedicated cases
 ```
 
-Code lives in `src/DrawReactive.sol` / `src/CaseLedger.sol` / `src/CaseFunding.sol`; see [SUBMISSION.md](SUBMISSION.md) for the assignment submission notes (in Chinese).
+Code lives in `src/DrawReactive.sol` / `src/CaseLedger.sol` / `src/CaseFunding.sol`; the three guardrails and their test evidence are in [docs/RUNBOOK.md](docs/RUNBOOK.md#three-guardrails-and-test-evidence).
 
 ## Limitations (Stated Up Front)
 
@@ -205,7 +215,10 @@ Code lives in `src/DrawReactive.sol` / `src/CaseLedger.sol` / `src/CaseFunding.s
 
 ## Demo Video
 
-> Link to be filled in after recording and checking the official form limits. Available material for this round: case #1's full timeout-refund flow, and case #2 / #3's two English reports compared item by item on the comparison page (on-chain hashes in [docs/ONCHAIN.md](docs/ONCHAIN.md)).
+- **Demo video** — [Watch on YouTube](https://youtu.be/vt_OPFZOHyk)
+- **Live app** — [Open on Vercel](https://convince-me-frontend.vercel.app/) (connects to the Sepolia / Lasna testnets; no install needed)
+
+> On-chain cases available for verification: case #1's full timeout-refund flow, and case #2 / #3's two English reports compared item by item on the comparison page (hashes in [docs/ONCHAIN.md](docs/ONCHAIN.md)).
 
 ## AI Usage
 

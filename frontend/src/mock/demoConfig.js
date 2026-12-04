@@ -28,7 +28,7 @@ export const MAX_TOTAL_SETTLED_ETH = 0.01
 
 // 档位金额（ETH）。2026-11-27 合约侧已从 3 位小数降到 4 位小数，这里同步：
 // CaseFunding._tierTargets = 0.0001 / 0.0002 / 0.0003 / 0.0003，MIN_STAKE = 0.003 / SLASH_AMOUNT = 0.0003。
-// 预付金 CALLBACK_FUND (0.002 ETH) 与 REACTIVE_FUND (0.5 lREACT) 是网络费用，与档位无关，前端不展示。
+// 预付金 CALLBACK_FUND (0.002 ETH) 与 REACTIVE_FUND (本版实充 10 lREACT) 是网络费用，与档位无关，前端不展示。
 // 显示口径统一走 utils/format.js 的 formatEth()（固定 4 位），别再写死 3 位小数。
 export const TIERS = [
   { tier: 0, label: '单项检测', amountEth: 0.0001 },
@@ -41,4 +41,5 @@ export const TIERS = [
 export const FUND_AMOUNTS = [TIERS[0].amountEth, TIERS[1].amountEth]
 
 export const DEFAULT_TIER = 2
+// 对齐 CaseFunding.SLASH_AMOUNT：每次超时固定罚没一份（登记下限 MIN_STAKE 是 0.003）。
 export const STAKE_ETH = 0.0003

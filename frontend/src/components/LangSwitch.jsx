@@ -7,19 +7,19 @@ export function LangSwitch() {
       <span className="ps-lang-thumb" aria-hidden="true" />
       <button
         type="button"
-        className={locale === 'zh' ? 'is-on' : ''}
-        aria-pressed={locale === 'zh'}
-        onClick={() => setLocale('zh')}
-      >
-        中文
-      </button>
-      <button
-        type="button"
         className={locale === 'en' ? 'is-on' : ''}
         aria-pressed={locale === 'en'}
         onClick={() => setLocale('en')}
       >
         EN
+      </button>
+      <button
+        type="button"
+        className={locale === 'zh' ? 'is-on' : ''}
+        aria-pressed={locale === 'zh'}
+        onClick={() => setLocale('zh')}
+      >
+        中文
       </button>
     </div>
   )

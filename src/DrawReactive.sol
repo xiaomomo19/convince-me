@@ -11,7 +11,7 @@ import { AbstractReactive } from "@reactive/src/base/AbstractReactive.sol";
 ///         ② CaseLedger.Shipped         → 待办推进到 phase=②（5 分钟内要接收）
 ///         ③ CaseLedger.Received        → 待办推进到 phase=③（5 分钟内要交报告）
 ///         ④ CaseLedger.ReportSubmitted → 交了报告，划掉待办
-///         Cron tick：按当前 phase 判断超时——①全额退、②默认接收并推进到③、③退款+罚押金。
+///         Cron tick：按当前 phase 判断超时——①扣 1% 抽成后退款、不罚押金；②默认接收并推进到③；③扣 1% 抽成后退款 + 罚押金。
 ///         待办清空即退订 Cron：有事才订、完事就退，杜绝部署即空转烧钱。
 /// @dev    伪随机：事件 txHash + Lasna 块号 + caseId 混合，公开可查但非密码学安全（demo 边界）。
 contract DrawReactive is AbstractReactive {

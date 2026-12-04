@@ -4,7 +4,6 @@ import { PHASE_DURATION_MS, FUND_AMOUNTS } from '../mock/demoConfig.js'
 import { VIEW, ACTIVITY_FILTER } from './demoReducer.js'
 import { formatEth } from '../utils/format.js'
 import { parseReportText } from '../utils/reportParse.js'
-import { builtinReportByHash } from '../mock/builtinReports.js'
 import { EVENT_META } from '../mock/eventTemplates.js'
 import { chainNow } from '../services/clock.js'
 
@@ -349,7 +348,7 @@ function reportBody(report, hash) {
       conclusion: report?.conclusion || '',
     }
   }
-  const text = report?.fullText || builtinReportByHash(hash) || ''
+  const text = report?.fullText || ''
   const parsed = parseReportText(text)
   const rawConclusion = report?.conclusion || ''
   const conclusion = parsed.conclusion || (rawConclusion.includes('═') ? '' : rawConclusion)

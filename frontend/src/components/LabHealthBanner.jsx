@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/LocaleContext.jsx'
 import { formatEth } from '../utils/format.js'
 
 // 列表页顶部的全局预警：真链模式下如果没有任何实验室能接单，
-// 提前告诉用户「现在发起活动凑满就会立刻被全额退款」，别等退款了才发现。
+// 提前告诉用户「现在发起活动凑满就会立刻被自动退款（赏金扣 1% 抽成）」，别等退款了才发现。
 // demo 模式没有 labHealth，组件自动不渲染，不影响本地模拟。
 export function LabHealthBanner() {
   const { state } = useDemo()

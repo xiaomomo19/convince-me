@@ -1,4 +1,5 @@
 // 不打开浏览器，直接跑一遍前端本地状态机，验证它与 src/*.sol 的规则是否对齐。
+// 口径：三段 5/5/5 分钟、30 分钟硬上限、正常退款逐人扣 1% 抽成、成功结算 99%+1%。
 //   node scripts/simulate.mjs
 // 每个用例都从干净状态开始，时间用固定基准 T0 推进，结果可复现。
 
@@ -56,22 +57,24 @@ step('实验室 2 出 0.00009（达标 → 抽签 → 第①段）', { type: 'FU
 step('切回发起人', { type: 'SWITCH_IDENTITY', identityId: 'creator' })
 step('点「已送达」', { type: 'MARK_SHIPPED', caseId: 8 })
 step('切到中签实验室 1', { type: 'SWITCH_IDENTITY', identityId: 'lab1' })
-step('点「已接收」（第③段 1 分钟）', { type: 'CONFIRM_RECEIVED', caseId: 8 })
-tick('什么都不点，等第③段 1 分钟走完', T0 + 61_000)
+step('点「已接收」（第③段 5 分钟）', { type: 'CONFIRM_RECEIVED', caseId: 8 })
+tick('什么都不点，等第③段 5 分钟走完', T0 + 301_000)
 show(8)
 assert('段③超时 → 已结束·已退款', state.cases[8].phase === PHASE.ENDED_REFUND)
-assert('退款+罚押金，共 4 条资金流（2 退款 + 2 罚金分成）', state.cases[8].result?.flows?.length === 4)
-assert('罚金按 7:3 出资比例分', Math.abs((state.cases[8].result?.flows?.[3]?.amountEth ?? 0) - 0.00009) < 1e-12)
+assert('退款+抽成+罚押金，共 5 条资金流（2 退款 + 1 抽成 + 2 罚金分成）', state.cases[8].result?.flows?.length === 5)
+assert('罚金按 7:3 出资比例分', Math.abs((state.cases[8].result?.flows?.[4]?.amountEth ?? 0) - 0.00009) < 1e-12)
+assert('退款逐人扣 1% 抽成：0.0002079 / 0.0000891', Math.abs((state.cases[8].result?.flows?.[0]?.amountEth ?? 0) - 0.0002079) < 1e-12 && Math.abs((state.cases[8].result?.flows?.[1]?.amountEth ?? 0) - 0.0000891) < 1e-12)
+assert('部署人抽成 1% = 0.000003 单独成流', Math.abs((state.cases[8].result?.flows?.[2]?.amountEth ?? 0) - 0.000003) < 1e-12 && state.cases[8].result?.flows?.[2]?.labelKey === 'flow.deployerFee')
 assert('累计结算 = 赏金 0.0003 + 押金 0.0003', Math.abs(state.totalSettledEth - 0.0006) < 1e-12)
 
 // ---------------------------------------------------------------- 用例 2
-fresh('[2] 段①超时：凑满后发起人没点「已送达」→ 全额退款，谁都不罚')
+fresh('[2] 段①超时：凑满后发起人没点「已送达」→ 赏金扣 1% 抽成后退回，不罚押金')
 step('发起 case（单项 0.0001 ETH）', { type: 'CREATE', subject: '某湖水重金属筛查', tier: 0 })
 step('一次凑满 0.0001', { type: 'FUND', caseId: 8, amountEth: 0.0001 })
-tick('第①段 2 分钟走完', T0 + 121_000)
+tick('第①段 5 分钟走完', T0 + 301_000)
 show(8)
 assert('段①超时 → 已退款', state.cases[8].phase === PHASE.ENDED_REFUND)
-assert('只有 1 条退款资金流，没有押金罚没', state.cases[8].result?.flows?.length === 1)
+assert('2 条资金流：退款（扣 1%）+ 部署人抽成，没有押金罚没', state.cases[8].result?.flows?.length === 2 && !state.cases[8].result?.flows?.some((f) => f.labelKey === 'flow.slash'))
 assert('结算金额只记赏金 0.0001', Math.abs(state.totalSettledEth - 0.0001) < 1e-12)
 
 // ---------------------------------------------------------------- 用例 3
@@ -79,13 +82,13 @@ fresh('[3] 段②超时：点了已送达但实验室不接收 → 默认已接�
 step('发起 case（常规 0.0002 ETH）', { type: 'CREATE', subject: '某海域微塑料调查', tier: 1 })
 step('一次凑满 0.0002', { type: 'FUND', caseId: 8, amountEth: 0.0002 })
 step('点「已送达」', { type: 'MARK_SHIPPED', caseId: 8 })
-tick('第②段 2 分钟走完', T0 + 121_000)
+tick('第②段 5 分钟走完', T0 + 301_000)
 show(8)
 assert('段②超时不退款，只推进到第③段', state.cases[8].phase === PHASE.AWAIT_REPORT)
 assert('此时一分钱没有结算', state.totalSettledEth === 0)
-tick('第③段 1 分钟走完', T0 + 181_000)
+tick('第③段 5 分钟走完', T0 + 601_000)
 show(8)
-assert('段③超时 → 退款 + 罚押金', state.cases[8].phase === PHASE.ENDED_REFUND && state.cases[8].result?.flows?.length === 2)
+assert('段③超时 → 退款 + 抽成 + 罚押金', state.cases[8].phase === PHASE.ENDED_REFUND && state.cases[8].result?.flows?.length === 3)
 
 // ---------------------------------------------------------------- 用例 4
 fresh('[4] 按时交报告 → 赏金打给实验室，待办清空')
@@ -94,10 +97,11 @@ step('一次凑满 0.0003', { type: 'FUND', caseId: 8, amountEth: 0.0003 })
 step('点「已送达」', { type: 'MARK_SHIPPED', caseId: 8 })
 step('切到中签实验室 2', { type: 'SWITCH_IDENTITY', identityId: 'lab2' })
 step('点「已接收」', { type: 'CONFIRM_RECEIVED', caseId: 8 })
-step('交报告指纹', { type: 'SUBMIT_REPORT', caseId: 8, reportHash: REPORT_HASH, reportText: '复检结论：达标' })
+step('交报告全文', { type: 'SUBMIT_REPORT', caseId: 8, reportHash: REPORT_HASH, reportText: '复检结论：达标' })
 show(8)
 assert('已结束·已打赏金', state.cases[8].phase === PHASE.ENDED_SUCCESS)
-assert('赏金 0.0003 打给中签实验室', state.cases[8].result?.flows?.[0]?.amountEth === 0.0003)
+assert('99% = 0.000297 打给中签实验室', Math.abs((state.cases[8].result?.flows?.[0]?.amountEth ?? 0) - 0.000297) < 1e-12)
+assert('1% = 0.000003 给部署人，两条合计 0.0003', Math.abs((state.cases[8].result?.flows?.[1]?.amountEth ?? 0) - 0.000003) < 1e-12 && Math.abs(state.cases[8].result.flows.reduce((a, f) => a + f.amountEth, 0) - 0.0003) < 1e-12)
 
 // ---------------------------------------------------------------- 用例 5
 fresh('[5] 三道保险：不超募 / 只认指定身份 / 同一件事不做两次')
@@ -113,7 +117,7 @@ step('凑满后再次出资（应被拒：已 closed）', { type: 'FUND', caseId
 assert('被拒绝的 4 次都没有改动状态', state.cases[8].phase === PHASE.AWAIT_RECEIVE && state.cases[8].raisedEth === 0.0001)
 
 // ---------------------------------------------------------------- 用例 6
-fresh('[6] 8 分钟硬上限：复现 11-30 真链「deadline 被写成天文数字」也能兜住')
+fresh('[6] 30 分钟硬上限：复现 11-30 真链「deadline 被写成天文数字」也能兜住')
 step('发起 case（单项 0.0001 ETH）', { type: 'CREATE', subject: '某河口水质复检', tier: 0 })
 step('一次凑满 0.0001', { type: 'FUND', caseId: 8, amountEth: 0.0001 })
 // 人为把 deadline 写成天文数字，模拟 DrawReactive._onFunded 把 total 当时间戳的旧 bug
@@ -121,7 +125,7 @@ state = {
   ...state,
   cases: { ...state.cases, 8: { ...state.cases[8], deadline: T0 + 9_999_999_000 } },
 }
-tick('看护超过 8 分钟（MAX_WATCH）', T0 + 481_000)
+tick('看护超过 30 分钟（MAX_WATCH）', T0 + 1_801_000)
 show(8)
 assert('硬上限强制结算，不再无限挂着烧钱', state.cases[8].phase === PHASE.ENDED_REFUND)
 assert('结果标记为 watch_aborted', state.cases[8].result?.reason === 'watch_aborted')
@@ -133,4 +137,4 @@ if (wrong.length) {
   wrong.forEach((item) => console.log(`   - ${item}`))
   process.exit(1)
 }
-console.log('✓ 全部断言通过：前端模拟与合约三段规则 / 权限 / 幂等 / 金额上限 / 硬上限一致')
+console.log('✓ 全部断言通过：三段 5/5/5、正常退款扣 1% 抽成、成功结算 99%+1%、权限 / 幂等 / 金额上限 / 30 分钟硬上限与合约一致')

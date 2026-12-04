@@ -1,7 +1,8 @@
 // 纯函数本地状态机：不依赖 React / window / 链 SDK，Node 可以直接 import 跑回归。
 // 规则逐条对齐 src/CaseFunding.sol / CaseLedger.sol / DrawReactive.sol：
-//   档位金额 4 位小数、fund 不超募、三段 5/5/5、段①全额退不罚、段②默认接收、
-//   段③退款+罚押金按出资比例、权限校验、重复动作幂等、单笔/累计金额上限、30 分钟硬上限。
+//   档位金额 4 位小数、fund 不超募、三段 5/5/5、段①扣 1% 抽成退回不罚押金、段②默认接收、
+//   段③扣 1% 抽成退回+罚押金按出资比例、成功结算 99%+1% 抽成、报告全文上链、
+//   权限校验、重复动作幂等、单笔/累计金额上限、30 分钟硬上限。
 // 这里不是「假装一下」：每一步的资金流、状态位、事件都按合约口径算。
 
 import { PHASE } from './phases.js'
@@ -18,6 +19,7 @@ import { seedCases, SUBJECTS } from './seedCase.js'
 import { EVENT_TYPE } from './eventTemplates.js'
 import { pseudoHash } from '../utils/pseudoTx.js'
 import { i18nError } from '../i18n/messages.js'
+import { parseReportText } from '../utils/reportParse.js'
 
 const LABELS = {
   creator: '发起人',
@@ -161,10 +163,21 @@ function refundFlows(caseData, slash) {
     from: '赏金池',
     to: funder.id,
     toLabel: funder.label || labLabel(funder.id),
-    amountEth: funder.amountEth,
-    labelKey: 'flow.refund',
-    label: '赏金原路退回（按出资额）',
+    amountEth: money(funder.amountEth * 0.99),
+    labelKey: 'flow.refundFee',
+    label: '赏金扣 1% 抽成后原路退回',
   }))
+  if (bounty > 0) {
+    flows.push({
+      fromKey: 'flow.pool',
+      from: '赏金池',
+      to: 'deployer',
+      toLabel: '部署人',
+      amountEth: money(bounty * 0.01),
+      labelKey: 'flow.deployerFee',
+      label: '部署人抽成 1%',
+    })
+  }
   if (slash && bounty > 0) {
     ;(caseData.funders || []).forEach((funder) => {
       const share = money((STAKE_ETH * funder.amountEth) / bounty)
@@ -189,7 +202,7 @@ function refundResult(caseData, slash, reason) {
     type: 'refund',
     reason,
     titleKey: slash ? 'result.timeout' : 'result.noShip',
-    title: slash ? '超时退款 · 押金已罚没' : '发起人未送达 · 全额退款，谁都不罚',
+    title: slash ? '超时退款 · 押金已罚没' : '发起人未送达 · 赏金扣 1% 抽成后退回，不罚押金',
     flows: refundFlows(caseData, slash),
   }
 }
@@ -200,15 +213,26 @@ function payoutResult(caseData) {
     reason: 'report_submitted',
     titleKey: 'result.payout',
     title: '报告已提交 · 赏金已发放',
-    flows: [{
-      fromKey: 'flow.pool',
-      from: '赏金池',
-      to: caseData.drawnLabId,
-      toLabel: caseData.drawnLabLabel || labLabel(caseData.drawnLabId),
-      amountEth: caseData.raisedEth,
-      labelKey: 'flow.payoutToLab',
-      label: '赏金自动打给中签实验室',
-    }],
+    flows: [
+      {
+        fromKey: 'flow.pool',
+        from: '赏金池',
+        to: caseData.drawnLabId,
+        toLabel: caseData.drawnLabLabel || labLabel(caseData.drawnLabId),
+        amountEth: money(caseData.raisedEth * 0.99),
+        labelKey: 'flow.payoutToLab99',
+        label: '赏金的 99% 打给中签实验室',
+      },
+      {
+        fromKey: 'flow.pool',
+        from: '赏金池',
+        to: 'deployer',
+        toLabel: '部署人',
+        amountEth: money(caseData.raisedEth * 0.01),
+        labelKey: 'flow.deployerFee',
+        label: '部署人抽成 1%',
+      },
+    ],
   }
 }
 
@@ -363,13 +387,18 @@ function submitReport(state, action, now) {
   if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw i18nError('error.badHash')
 
   const total = settlementTotal(state, caseData.raisedEth)
-  const report = action.reportText
+  // 模拟模式按新合约口径：全文与指纹一起写进 Record，报告卡/对比页用同一套解析器出表。
+  // 页面在 demo 状态下会标注「模拟数据、伪哈希」，不冒充链上记录。
+  const text = action.reportText ? String(action.reportText).trim() : ''
+  const parsed = text ? parseReportText(text) : { items: [], conclusion: '' }
+  const report = text
     ? {
-        summary: '本地保存的报告全文（未上链，链上只存指纹）',
-        items: [],
-        conclusion: String(action.reportText).slice(0, 160),
-        fullText: String(action.reportText),
-        local: true,
+        summary: '模拟模式 · 本地演示报告全文',
+        items: parsed.items.map((row) => ({ ...row, standard: row.limit })),
+        conclusion: parsed.conclusion,
+        fullText: text,
+        local: false,
+        onChain: true,
       }
     : null
 
@@ -383,7 +412,7 @@ function submitReport(state, action, now) {
   }, [[
     EVENT_TYPE.REPORT_SUBMITTED,
     caseData.drawnLabId,
-    { key: 'detail.demoReported', vars: { hash: hash.slice(0, 10), amount: caseData.raisedEth.toFixed(4), lab: caseData.drawnLabLabel } },
+    { key: 'detail.demoReported', vars: { hash: hash.slice(0, 10), amount: money(caseData.raisedEth * 0.99).toFixed(6), lab: caseData.drawnLabLabel } },
   ]], now)
   return {
     state: { ...next, totalSettledEth: total },
@@ -473,7 +502,7 @@ export function advanceTimeouts(state, now = Date.now()) {
       [EVENT_TYPE.TIMED_OUT, 'system', hardCap
         ? { key: 'detail.hardCap' }
         : { key: 'detail.cronTimeout' }],
-      [EVENT_TYPE.REFUNDED, 'system', { key: 'detail.refunded', vars: { amount: `${caseData.raisedEth.toFixed(4)} ETH` } }],
+      [EVENT_TYPE.REFUNDED, 'system', { key: 'detail.refunded', vars: { amount: `${money(caseData.raisedEth * 0.99).toFixed(6)} ETH` } }],
     ]
     if (slash) {
       entries.push([EVENT_TYPE.LAB_SLASHED, 'system', { key: 'detail.slashed', vars: { amount: `${STAKE_ETH.toFixed(4)} ETH` } }])

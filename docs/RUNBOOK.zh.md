@@ -86,7 +86,7 @@ PRIVATE_KEY=$LAB2_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc
 
 > ⚠️ **广播记录残留（2026-12-03 踩过）**：若报 `the previous broadcast ... has unfinished operations`，先用 `cast code <地址>` 确认交易是否已上链。**已上链就用 `--start-fresh` 归档旧记录**，千万别用 `--resume` —— 后者会重新部署一个新的 Funding，导致 `.env` 地址与已部署的 DrawReactive 对不上，三个合约得全部重来。
 
-演示操作（3 分钟视频，三段状态机；前两段手动点推进，第三段真演超时退款）：
+演示操作（3 分钟视频，三段状态机；前两段手动点推进，第三段真演超时退款）—— [在 YouTube 观看](https://youtu.be/vt_OPFZOHyk)；在线网站在 [Vercel](https://convince-me-frontend.vercel.app/)：
 
 1. 发起人调 `CaseFunding.createCase("Dalian seawater cheack 2", 2)`（全项 0.0003 ETH；链上标的名原文拼写为 `cheack`，与 subjectHash 对应）→ 两个账户 `fund` 凑够（发起人 0.0002 + 出资人 0.0001）→ Funded
 2. Reactive 自动抽签 + 登记待办 phase① **并订上 Cron** → 账本记中签实验室
@@ -103,7 +103,7 @@ PRIVATE_KEY=$LAB2_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc
 
 ## 如何验证
 
-1. **本地逻辑**：`forge test -vv`，**81 个测试全绿**（`ConvinceMe.t.sol` 64 + `Guardrails.t.sol` 三条保护专项 17），覆盖：档位金额、出资人比例账本、`creator` 权限、抽签后不计时、三段推进、默认接收、**段①全额退不罚 / 段③退款+罚押金**、回调鉴权、名单快照/延迟生效/声明档位筛选、交报告打款、重复提交拦截、**Cron 部署不订 / Funded 订 / case 结束退订（含六参数一致）**、暂停开关、再验留痕；另加三道保险测试：`setLedger` 只认部署者、提前回调被拒、抽签回调重放只算一次、不允许超募、单笔/累计金额上限、**Funded 双值 data 解码正确**、30 分钟硬上限止损、owner 一键退订、清单为空自愈；本版另加 8 条：5/5/5 窗口与 30 分钟硬上限常量、登记下限 0.003 / 资格线 0.0003 / 罚款 0.0003 三者解耦、低于下限拒绝登记/超额登记、任何人代充押金不用重登记、零金额与陌生地址充值被拒、取回的三道拦截与成功路径、充值后超时只罚一份且仍保资格、只交下限的实验室超时一次后仍有资格。另加三条保护专项测试（`Guardrails.t.sol` 17 条），按「正常执行 / 应该被拦下」两个方向验证防误触发、防重复、金额上限（详见上文「三条保护与测试证明」）。Cron 真实扣费本地测不出。
+1. **本地逻辑**：`forge test -vv`，**81 个测试全绿**（`ConvinceMe.t.sol` 64 + `Guardrails.t.sol` 三条保护专项 17），覆盖：档位金额、出资人比例账本、`creator` 权限、抽签后不计时、三段推进、默认接收、**段①扣 1% 抽成退回、不罚押金 / 段③扣 1% 抽成退回 + 罚押金**、回调鉴权、名单快照/延迟生效/声明档位筛选、交报告打款、重复提交拦截、**Cron 部署不订 / Funded 订 / case 结束退订（含六参数一致）**、暂停开关、再验留痕；另加三道保险测试：`setLedger` 只认部署者、提前回调被拒、抽签回调重放只算一次、不允许超募、单笔/累计金额上限、**Funded 双值 data 解码正确**、30 分钟硬上限止损、owner 一键退订、清单为空自愈；本版另加 8 条：5/5/5 窗口与 30 分钟硬上限常量、登记下限 0.003 / 资格线 0.0003 / 罚款 0.0003 三者解耦、低于下限拒绝登记/超额登记、任何人代充押金不用重登记、零金额与陌生地址充值被拒、取回的三道拦截与成功路径、充值后超时只罚一份且仍保资格、只交下限的实验室超时一次后仍有资格。另加三条保护专项测试（`Guardrails.t.sol` 17 条），按「正常执行 / 应该被拦下」两个方向验证防误触发、防重复、金额上限（详见上文「三条保护与测试证明」）。Cron 真实扣费本地测不出。
 2. **链上逐笔可查**：2026-12-03 本轮三单演示（1 单超时退款 + 2 单按时交报告打款）的发起 / 凑满 / Reactive `react()` / 抽签（`onDrawn` 回调写入账本）/ 送达 / 接收 / 超时结算或交报告+打款，每笔哈希见 [ONCHAIN.zh.md](ONCHAIN.zh.md)，点开即可在对应浏览器复核。
 3. **回调真实性**：直接调 `CaseLedger.onDrawn` / `onTimeout` 会被拒绝（鉴权 modifier），证明记录只能由 Reactive 经 Callback Proxy 写入。
 4. **防操纵验证**：`test_labRegisteredAfterCaseStart_notInSnapshot`（后登记的实验室进不了已发起 case）、`test_removedLabStillInExistingCaseSnapshot`（移除延迟生效，已发起 case 不受影响）、`test_labDeclaringOnlySingle_neverDrawnForFull`（只声明单项的不会被抽去全项档）。

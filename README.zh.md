@@ -8,6 +8,8 @@
 
 | 想看什么 | 去哪 |
 |---|---|
+| **直接看 / 直接点** | [在线网站](https://convince-me-frontend.vercel.app/) · [演示视频](https://youtu.be/vt_OPFZOHyk) |
+| **没有钱包也能玩** | [交互模拟](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10) — 本地状态机，同一套规则，10 倍速，不用 MetaMask |
 | 30 秒知道这项目在干嘛 | [一句话](#一句话) · [流程](#流程) |
 | 凭什么信它 | [为什么可信](#为什么可信) · [架构](#架构) |
 | **真的跑起来了吗** | [真链验证](#真链验证)（合约地址 + 3 个真实案例） |
@@ -164,7 +166,15 @@ PRIVATE_KEY=$LAB1_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc
 PRIVATE_KEY=$LAB2_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc-url $SEPOLIA_RPC_URL --broadcast
 ```
 
-每步打印的地址按顺序回填 `.env` 的 `FUNDING_ADDR` / `DRAW_REACTIVE_ADDR` / `LEDGER_ADDR`，**重新 `set -a; source .env; set +a`** 再跑下一步。两个实验室各需 ≥ 0.003 ETH 押金，登记后等 100 个块才生效。前端另需把 `frontend/.env` 的三个 `VITE_*` 地址同步后重启 Vite。
+每步打印的地址按顺序回填 `.env` 的 `FUNDING_ADDR` / `DRAW_REACTIVE_ADDR` / `LEDGER_ADDR`，**重新 `set -a; source .env; set +a`** 再跑下一步。两个实验室各需 ≥ 0.003 ETH 押金，登记后等 100 个块才生效。前端另需把 `frontend/.env` 的三个 `VITE_*` 地址同步，然后：
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173/
+```
+
+不想装环境？直接用上表的[在线网站](https://convince-me-frontend.vercel.app/)或[免钱包模拟](https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10)。
 
 > ⚠️ 部署踩过的坑（环境变量优先级、广播记录残留要用 `--start-fresh`、私钥行尾注释）与完整演示操作，见 [docs/RUNBOOK.zh.md](docs/RUNBOOK.zh.md)。
 
@@ -190,7 +200,7 @@ PRIVATE_KEY=$LAB2_PRIVATE_KEY forge script script/Deploy.s.sol:RegisterLab --rpc
 forge test --match-contract GuardrailsTest -vv   # 17 个专项用例
 ```
 
-代码在 `src/DrawReactive.sol` / `src/CaseLedger.sol` / `src/CaseFunding.sol`；作业提交说明见 [SUBMISSION.md](SUBMISSION.md)。
+代码在 `src/DrawReactive.sol` / `src/CaseLedger.sol` / `src/CaseFunding.sol`；三条保护与测试证明见 [docs/RUNBOOK.zh.md](docs/RUNBOOK.zh.md#三条保护与测试证明)。
 
 ## 边界（主动说明）
 
@@ -205,7 +215,10 @@ forge test --match-contract GuardrailsTest -vv   # 17 个专项用例
 
 ## 演示视频
 
-> 录制并复核官方表单限制后填写链接。本轮可演示素材：case #1 超时退款全流程、case #2 / #3 两份英文报告在对比页的逐项对照（链上哈希见 [docs/ONCHAIN.zh.md](docs/ONCHAIN.zh.md)）。
+- **演示视频**：[在 YouTube 观看](https://youtu.be/vt_OPFZOHyk)
+- **在线网站**：[在 Vercel 打开](https://convince-me-frontend.vercel.app/)（连 Sepolia / Lasna 测试网，无需安装）
+
+> 链上可核验的案例：case #1 超时退款全流程、case #2 / #3 两份英文报告在对比页的逐项对照（哈希见 [docs/ONCHAIN.zh.md](docs/ONCHAIN.zh.md)）。
 
 ## AI 使用说明
 

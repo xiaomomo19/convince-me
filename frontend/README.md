@@ -1,114 +1,122 @@
-# Convince Me 前端（真链联调版）
+# Convince Me 前端（真链 + 免钱包模拟）
 
 不信？那就再验一次。赛道：Set It and Forget It。
+主文档见 [README.zh.md](../README.zh.md)（英文版见 [README.md](../README.md)）。
 
 ## 这一版是什么
 
-**双数据源**：默认按 `.env` 的 `VITE_DATASOURCE` 走。真链模式下活动、资金、三段状态、事件流全部来自 Sepolia 合约，没有预置案例；写操作（发起、出资、已送达、已接收、交报告）由 MetaMask 真实账户签名，超时退款由链上 Reactive Cron 处理，前端只定时重读合约。加 `?demo=mock` 则切到本地模拟状态机——不连链、不签名、不碰私钥，规则与合约逐条对齐（见「一键模拟」）。
+**双数据源**：默认按 `frontend/.env` 的 `VITE_DATASOURCE` 走（当前为 `chain`），URL 参数可以临时覆盖，`.env` 一行都不用改。
 
-产品形态（v9 口径）：全站只有一条固定胶囊菜单栏（首页 / 活动 / 报告 / 验证）。点「首页」就是 3D 首屏，往下滚是原本首页的复检工作台内容；点活动进详情页看三段状态机。没有「进入工作台 / 返回首屏」这类切换按钮。
+- **真链模式**：活动、资金、三段状态、事件流、报告全文全部来自 Sepolia 合约，没有预置案例；写操作（发起、出资、已送达、已接收、交报告全文）由 MetaMask 真实账户签名，超时退款由 Lasna 上的 Reactive Cron 处理，前端每 12 秒重读一次合约。
+- **模拟模式**：本地纯函数状态机（`src/mock/simulator.js`），不连链、不签名、不碰私钥。资金流、三段窗口、超时、金额上限与报告解析都按合约口径实现；所有哈希是伪哈希，界面标注「模拟 / 演示」，不冒充链上记录。
 
-真链模式只显示链上数据；合约重部署完成、新地址回填 `.env` 之前，读到的仍是旧地址那批记录（含卡住的一单），这不是前端 bug。想干净地从头演示，用 `?demo=mock`。
+界面中英双语：首次打开默认英文（评委多为英文环境），右上角可切中文并记在 `localStorage`，`html lang` 和页面标题跟着变。
+
+线上：<https://convince-me-frontend.vercel.app/> ｜ 演示视频：<https://youtu.be/vt_OPFZOHyk>
 
 ## 启动
 
 ```bash
-cd D:/Work/AI/ConvinceMeCase/convince-me/frontend
+cd frontend
 npm install
-npm run dev
+npm run dev        # http://localhost:5173/
 ```
 
-打开 `http://localhost:5173/`（若 5173 被占用，Vite 自动用 5174）。离线可用，不引外部 CDN。`npm run build` 出静态包到 `dist/`。
+`npm run build` 出静态包到 `dist/`（当前 1354 个模块，主 chunk 623 KB）。`index.html` 引 Google Fonts 的 Inter Tight，断网时只是字体回退，功能不依赖 CDN；`<link rel="icon" href="data:,">` 是刻意留空，避免多一次 favicon 404 请求。
 
-## 一键模拟（不连链、不改配置）
+## 免钱包一键模拟
 
-**给地址加参数就能进模拟模式，`.env` 一行都不用改**（当前 `.env` 仍是 `chain`，真链模式不受影响）：
+**给地址加参数就能进模拟模式**，真链模式不受影响：
 
 ```
+https://convince-me-frontend.vercel.app/?demo=mock&view=activities&speed=10
 http://localhost:5173/?demo=mock&view=activities&speed=10
 ```
 
 | 参数 | 作用 |
 |---|---|
-| `demo=mock` | 本地状态机，**不连链、不要 MetaMask、不碰私钥** |
-| `demo=chain` | 强制回真链（读 `.env` 里的合约地址） |
+| `demo=mock` | 本地状态机，不连链、不要 MetaMask、不碰私钥 |
+| `demo=chain` | 强制回真链（读 `frontend/.env` 的三个地址） |
 | `view=activities` | 一打开就落在活动中心，省一次点击 |
-| `speed=10` | 三段 2/2/1 分钟压缩 10 倍（12/12/6 秒），快速点一遍；不填就是合约真实时长 |
+| `speed=10` | 三段 5/5/5 分钟压缩 10 倍（30/30/30 秒），可填 1–60；不填就是真实时长 |
 
-不带任何参数 = 完全沿用原来的 `VITE_DATASOURCE` 行为。真链链路（`chainAdapter.js` / `chainConfig.js` 的读写与 ABI）一行没改。
+不带任何参数 = 沿用 `VITE_DATASOURCE` 的行为。真链链路（`chainAdapter.js` / `chainConfig.js`）一行没改。
 
 ### 怎么点一遍
 
-1. 顶部显示「模拟模式」，右上角是当前身份（默认发起人）。点身份条、或详情页的「切换身份」，换到实验室 1 / 2。
-2. 活动中心有 7 个预置案例（历史报告、可加入的活动、超时单）；1 号「大连海水复检」是空的，可直接凑钱。
-3. 发起人点「凑钱」→ 切另一个身份再点一笔 → 凑满瞬间抽签，进入①待送达。
-4. 发起人点「已送达」→ 中签实验室点「已接收」→ 进入③待交报告。
-5. **两条分支**：交报告指纹 → 打赏金；什么都不点 → 倒计时归零自动退款 + 押金罚没，结果卡和事件流直接出现。
-6. 想重来：点右上角身份 →「重置演示」。
+1. 顶部显示「模拟模式」，右上角身份条可在发起人 / 实验室 1 / 实验室 2 间切换。
+2. 活动中心填标的、选档位 →「发起」→ 凑钱到目标金额，凑满瞬间抽签，进入①待送达。
+3. 发起人点「已送达」→ 中签实验室点「已接收」→ 进入③待交报告。
+4. **两条分支**：粘贴报告全文提交 → 赏金 99% 打给实验室、1% 给部署人；什么都不点 → 倒计时归零自动退款（赏金扣 1% 抽成后退回，段③另罚一份押金）。
+5. 想重来：右上角身份 →「重置演示」。
 
-模拟器在 `src/mock/simulator.js`，纯函数、无浏览器依赖。不开页面也能跑回归：
+模拟器在 `src/mock/simulator.js`，纯函数、无浏览器依赖。不开页面也能跑 6 组回归（含 1% 抽成、99%+1% 分账、30 分钟硬上限）：
 
 ```bash
 node scripts/simulate.mjs
 ```
 
-会跑 6 组用例（正常超时 / 段①全额退 / 段②默认接收 / 按时交报告 / 权限·不超募·幂等 / 8 分钟硬上限兜住旧的 deadline bug），逐条断言并打印资金流。
-
 ### 与合约对齐了什么
 
 | 合约侧 | 前端模拟 |
 |---|---|
-| `CaseFunding.fund` 禁止超募 | 出资按钮只露出不超过剩余额度的选项，模拟器也拒绝超募 |
-| 三段 2/2/1（`SHIP_WINDOW` / `RECEIVE_WINDOW` / `REPORT_WINDOW`） | `PHASE_DURATION_MS` 同值，`speed` 只压缩演示时长 |
-| 段①全额退不罚 / 段②默认接收 / 段③退款+罚押金 | 按 `shippedAt` 判罚，资金流按出资比例算 |
-| `NotCreator` / `NotDrawnLab` / 状态位幂等 | 同样校验，重复点击报错且不改状态 |
+| `fund` 禁止超募 | 出资按钮只露出不超过剩余额度的选项，模拟器也拒绝超募 |
+| 三段 5/5/5 分钟（`SHIP_WINDOW` / `RECEIVE_WINDOW` / `REPORT_WINDOW`） | `PHASE_DURATION_MS` 各 300000 ms，`speed` 只压缩演示时长 |
+| 段①扣 1% 抽成后退回、不罚押金 / 段②默认接收 / 段③扣 1% 抽成后退回 + 罚押金 | 按 `shippedAt` 判罚，退款逐人扣 1%，另有一条汇总的「部署人抽成 1%」资金流 |
+| 按时交报告：99% 打给中签实验室 + 1% 部署人抽成 | 结果卡显示两条资金流（99% / 1%） |
+| 平台故障 / 结算迟到 / 30 分钟强制作废：100% 全额退、不抽成不罚押金 | 独立的无责退款分支 |
+| `MIN_STAKE` 0.003 ETH（≥ 即可，可 `addStake` 追加）、`SLASH_AMOUNT` 0.0003、资格线 `stakeAmount()` 0.0003 | `STAKE_ETH` 对齐罚款额；真链 `labHealth` 用 `stakeAmount()` 判资格 |
 | `MAX_PAYOUT` 0.0006 / `MAX_TOTAL_SETTLED` 0.01 ETH | 结算前检查并累计 `totalSettledEth` |
-| `DrawReactive.MAX_WATCH` 8 分钟强制结算退订 | 同样兜底；回归用例 6 复现旧 bug 验证能兜住 |
+| `MAX_WATCH` 30 分钟强制作废并退订 | `MAX_WATCH_MS` 30 分钟 |
+| 报告全文上链（≤ 20000 字节），指纹由合约按全文自算 | 提交传全文；`utils/reportParse.js` 对中英文报告都能抽出 9 项检测表与结论段 |
+| `NotCreator` / `NotDrawnLab` / 状态位幂等 | 同样校验，重复点击报错且不改状态 |
 
-模拟模式下**所有哈希都是本地伪哈希**，验证中心不会生成 Etherscan 外链；文案、卡片角标、事件流都会标注「模拟 / 演示」，不冒充链上记录。
+模拟模式下所有哈希都是本地伪哈希，验证中心不会生成 Etherscan 外链；报告卡 / 详情页会显示「模拟模式 · 本地演示报告全文（非真实链上记录）」。
 
 ## 界面结构
 
-- **首页**：3D 首屏（大标题「不信 再验」+ 左下 slogan + 醒目「连接钱包」主 CTA）→ 3D 流程屏 → 3D 收尾屏 → 往下滚是「我的复检」工作台（原本首页的内容）。四步流程另有右下角「流程 ↗」浮层。
-- **连接钱包 / 身份**（右上角）：真链模式点「连接钱包」向 MetaMask 请求账户，未连接时操作区提示「连接钱包后可参与」；模拟模式点身份条直接切换发起人 / 实验室 1 / 实验室 2，顶部显示「模拟模式 + 当前身份」，不碰真实钱包和私钥。
-- **首页**：未连接显示全站概览 + 最近活动；连接后 hero 显示全站活动数、已完成数、累计赏金 + 当前地址，下面按身份显示「我发起的」「我参与的」。
-- **活动中心**：所有人发起的活动，顶部四个筛选 tab（全部 / 凑钱中 / 进行中 / 已结束）；正在凑钱的可以点「加入出资」。
-- **报告中心**：每张报告是卡片，勾选取两份 → 顶部「两份报告 VS」并排对比；点卡片进**报告详情页**看全文。
-- **报告详情页**：链上报告指纹 + 本机保存的全文（如果有）+ 「这个标的的其它轮次」列表 + 选入对比入口。链上不存报告正文，页面不展示任何预置报告。
-- **验证中心**：输入活动编号或交易哈希，前端用 `keccak256` 真算标的指纹并与链上值对比；每条事件给出交易哈希和 Etherscan 链接。
-- **活动详情页**：case 信息 + 三段状态机 + 你能做的事 + 链上事件流 + **本标的复检记录（时间序列）**。按钮只显示当前身份能点的那个，合约再兜底校验一次。
-
-## 核心功能：再次发起验证 + 两份报告 VS
-
-- **标的编号**：链上 `subjectHash` 决定标的，同一标的可以有多轮 case（按 `getHistory` / 本地排序给出轮次）。
-- **复检序列**：详情页列出该标的全部轮次，按时间排成序列。
-- **再次发起验证**：已结束的活动详情页有「再次发起验证」按钮，点一下用同一个标的字符串在链上 `createCase`，抽签由 Reactive 从新一轮的名单快照里决定。
-- **两份报告 VS**：报告中心勾选两份已提交指纹的报告。本机存过全文就逐项对照；没有全文就按链上指纹对照，并明确说明正文未上链。不会编造检测项。
+- **首页**：3D 首屏 + 四步流程 + 往下滚的复检工作台；全站只有一条胶囊菜单栏（首页 / 活动 / 报告 / 验证）。
+- **身份 / 钱包**：真链模式点「连接钱包」向 MetaMask 请求账户；模拟模式点身份条直接切角色。
+- **活动中心**：链上全部 case，四个筛选 tab；凑钱中的可以「加入出资」。
+- **活动详情页**：三段状态机 + 倒计时 + 操作区 + 链上事件流 + 结果卡（资金流逐条列出）。
+- **报告中心 / 对比页**：勾选两份报告并排逐项对照（项目 / 限值 / A / B / 差值与判定）。解析器同时支持中文《海水复检报告》与英文《Seawater Analysis Report》格式。
+- **报告详情页**：正文唯一来源是链上 `getRecord` 的 `reportText`（合约把全文与指纹一起写入）；不再有本机保存 / 内置备份 / 旧单兼容分支。模拟模式显式标注为演示数据，不冒充链上。
+- **验证中心**：`keccak256` 重算标的指纹，列出事件与浏览器链接（仅真链模式）。
+- **`LabHealthBanner`**：真链模式下若无合格实验室，提前预警并给出 `addStake(实验室地址)` 补押金指引（不用退出重登记、不用等 100 块）。
 
 ## 链上数据（不是预置案例）
 
-链上现在 `nextCaseId=1`、`drawnCount=0`，两家实验室已登记（链上 `labAt(0)` / `labAt(1)`）。页面首次打开是空列表。发起第一单后，活动、事件、出资人、报告指纹全部由合约读取；前端每 12 秒重读一次，接住 Cron 回调后的退款结果。
+2026-12-03 重新部署，`nextCaseId=4`：case #1 演段③超时退款、#2 / #3 是同一标的 `Dalian seawater cheack 2` 的两次独立复检，报告全文已上链（英文，石油类 0.37 / 0.42 mg/L），可在对比页并排核验。两个实验室押金分别为 0.003 / 0.0027 ETH，都在 0.0003 资格线之上。
+
+| 链 | 合约 | 地址 |
+|---|---|---|
+| Sepolia | `CaseFunding` | `0x3bD4ed5c0dd2F6903902da2Fe172d29ed5368222` |
+| Reactive Lasna | `DrawReactive` | `0xD5f4d914E1406449B95de981e5a810F4A11A3996` |
+| Sepolia | `CaseLedger` | `0x51f305a59e03C10D6a7b282FfF256f96714074E0` |
+
+每笔交易哈希见 [docs/ONCHAIN.zh.md](../docs/ONCHAIN.zh.md)。
 
 ## 联调怎么走（真链）
 
-准备三个独立 Chrome profile / MetaMask 账户：发起人（任意账户）、实验室 1（`0x21576a4f…6642`）、实验室 2（`0xc4058dc5…90c5`），都切到 Sepolia 并领足测试 ETH。
+准备三个独立 Chrome profile / MetaMask 账户（发起人、实验室 1、实验室 2），都切到 Sepolia 并领足测试 ETH。
 
-1. 发起人打开工作台 →「连接钱包」→ MetaMask 确认。
-2. 活动中心填标的（例如「大连海水复检」）、选档位 →「发起并上链」→ MetaMask 确认交易。
-3. 用发起人再点「凑钱 0.0002」，换任一账户点「加入出资 0.0001」；凑满后 Reactive 链上抽签，前端重读到中签实验室，进入①待送达。
-4. 切回发起人账户点「已送达」；中签实验室账户点「已接收」；进入③待交报告。
-5. 中签实验室粘贴报告全文点「用全文生成指纹」（全文只存本机，链上只写 32 字节哈希）→ 提交 → MetaMask 确认，赏金自动打给实验室。
-6. 想演超时退款：第 5 步什么都不做，等 1 分钟走完，链上 Cron 回调后前端重读，约 12 秒内出现退款结果卡。
+1. 连接钱包（Sepolia）。
+2. 活动中心填标的、选档位 →「发起并上链」→ MetaMask 确认。
+3. 两笔出资凑满档位金额 → Reactive 自动抽签，前端重读到中签实验室，进入①待送达。
+4. 发起人点「已送达」；中签实验室点「已接收」；进入③待交报告。
+5. 中签实验室粘贴**报告全文**提交（`submitReport(uint256,string)`，合约自己算指纹并把正文写进链上记录）→ 赏金 99% 打给实验室、1% 给部署人。
+6. 想演超时：第 5 步什么都不做，等 5 分钟走完，Cron 回调后前端重读到退款结果卡。
 
 **注意**：前端绝不替你签名，也不会模拟 Cron；所有确认都在 MetaMask 里完成。
 
 ## 规则口径
 
-- ① 待送达 2 分钟：发起人点「已送达」，超时全额退款、谁都不罚。
-- ② 待接收 2 分钟：实验室点「已接收」，超时默认已接收、直接进③段。
-- ③ 待交报告 1 分钟：交指纹则打赏金，超时退款 + 押金按出资比例罚给出资人。
-- 点「已送达」后进入的是**第②段**（规则稿第三节的"开始第①段"是笔误，已按第二节修正）。
-- 金额档位三档：单项 `0.0001` / 常规 `0.0002` / 全项 `0.0003 ETH`，押金固定 `0.0003 ETH`。主单默认全项 `0.0003 ETH`。2026-11-27 合约侧降到 4 位小数，这里已同步；金额显示统一走 `formatEth()`：至少 4 位、最多 6 位并去掉多余尾零——档位仍是 `0.0003`，但按出资比例分摊的 `0.00021` / `0.00009` 不会被吞成 `0.0002` / `0.0001`，资金流加起来对得上。不再有 `toFixed(3)`。
+- ① 待送达 5 分钟：超时赏金扣 1% 抽成后退回、不罚押金。
+- ② 待接收 5 分钟：超时默认已接收，直接进③段。
+- ③ 待交报告 5 分钟：按时交全文则打赏金（99% + 1%），超时扣 1% 抽成后退款 + 罚没一份 0.0003 ETH 押金按出资比例分给出资人。
+- 平台故障 / 结算迟到 / 超 30 分钟怪单：100% 全额退款，不抽成、不罚押金。
+- 档位：单项 0.0001 / 常规 0.0002 / 全项 0.0003 ETH（合约 `TIER_COUNT=4`，产品暴露 3 档）。押金登记下限 0.003 ETH（可多交、可 `addStake` 追加），每次超时固定罚 0.0003，资格线 `stakeAmount()` 也是 0.0003。
+- 金额显示统一走 `formatEth()`：至少 4 位、最多 6 位并去掉多余尾零，资金流分摊的 0.00021 / 0.00009 不会被吞。
 
 ## 视觉规范（2026-11-30 四次调整：全站共用一层视频背景）
 
@@ -153,32 +161,27 @@ node scripts/simulate.mjs
 
 ```
 src/
-├── mock/        演示身份、7 个预置 case（含标的编号/轮次）、再验证生成器、配置
-├── state/       demoReducer（多 case 状态迁移 + 钱包/视图/对比）、selectors（角色/权限/筛选/对比）、DemoContext
-├── services/    datasource（唯一接缝）/ mockAdapter（当前）/ chainAdapter（未来桩）
-├── hooks/       useCountdown（绝对时间戳）/ useTimeoutWatcher（模拟 Cron）
-├── views/       LandingView / HomeView / ActivitiesView / ReportsView / ReportDetailView /
-│                CompareView / VerifyView / DetailView
-├── components/  Header（子菜单+钱包）/ ConnectWalletModal / ActivityCard / CaseCard /
-│                ReportCard / ActionPanel / PhaseTimeline / EventFeed / ResultCard /
-│                RoundTimeline / Countdown
-└── utils/       格式化、确定性伪哈希
+├── mock/        模拟状态机、演示配置、三段时长、演示种子案例
+├── state/       demoReducer / selectors / DemoContext
+├── services/    runtimeConfig（URL 参数）、datasource（唯一接缝）、chainAdapter（真链读写）、chainConfig（ABI 与地址）、clock
+├── i18n/        LocaleContext + messages.js（中英各 509 条）
+├── views/       LandingView / ActivitiesView / DetailView / ReportsView / CompareView / VerifyView / ReportDetailView
+├── components/  Header / ActionPanel / ResultCard / ReportCard / LabHealthBanner / LangSwitch 等
+└── utils/       format.js / reportParse.js（中英文报告解析）/ identity.js
 ```
 
-## 真链接入了什么（改动位置）
+## 真链接入了什么
 
-1. `frontend/.env`：`VITE_DATASOURCE=chain` + 三个合约地址 + publicnode RPC（未改）。
-2. `src/services/chainConfig.js`：viem client、地址、Funding / Ledger ABI。
-3. `src/services/chainAdapter.js`：读 `getCase` / `getRecord` / `fundersOf` / `labAt` / 事件日志，映射成界面 case；写 `createCase` / `fund` / `markShipped` / `confirmReceived` / `submitReport`。
-4. `src/state/DemoContext.jsx`：所有链上动作转给数据源，UI 动作仍走本地 reducer；每 12 秒重读链上状态。
-5. `src/components/ConnectWalletModal.jsx`：改为请求 MetaMask 账户，不再点选演示身份。
-6. `src/views/ActivitiesView.jsx`：新增「发起复检」表单；报告指纹输入支持把本机全文用 `keccak256` 算成哈希。
+1. `frontend/.env`：`VITE_DATASOURCE=chain` + 三个 `VITE_*` 合约地址 + 公共 RPC。
+2. `src/services/chainConfig.js`：viem client、地址、Funding / Ledger ABI（含 `getRecord` 12 字段、`stakes`、`addStake`）。
+3. `src/services/chainAdapter.js`：读 `getCase` / `getRecord` / `fundersOf` / `labAt` / `stakes` / `eligibleCount` 与事件日志；写 `createCase` / `fund` / `markShipped` / `confirmReceived` / `submitReport(uint256,string)`；报告全文到手即解析成检测表。
+4. `src/state/DemoContext.jsx`：链上动作转给数据源，UI 动作走本地 reducer；每 12 秒重读。
+5. `src/i18n/`：默认英文、可切中文，509 对文案与占位符一一对应。
 
-`mock/` 目录仍保留作为回退（`VITE_DATASOURCE=mock` 时可用），但 chain 模式下界面不读它生成的数据。真链演示需要 3 个独立 Chrome profile（同浏览器多窗口共享 MetaMask 当前账户，不是三个身份）。
+合约重部署后必须同步 `frontend/.env` 的三个地址并重启 Vite，否则新 ABI 读旧合约会报 `Position ... is out of bounds`。Vercel 项目把 Root Directory 设为 `frontend` 即可，仓库里不需要 `vercel.json`。
 
 ## 约束
 
-- 私钥只在用户自己的 MetaMask 里填；前端不出现私钥输入框，不读取、不显示、不替提交。
-- RPC 保持 publicnode，不改。
-- 不 commit / push / 部署，除非明确指令。
-- 源码验证留最后：Sepolia 走 Etherscan，Lasna 走 Reactscan。
+- 私钥只在用户自己的 MetaMask / `.env` 里；前端不出现私钥输入框，不读取、不显示、不替提交。
+- RPC 保持公共节点，不擅自改。
+- 源码验证：Sepolia 走 Etherscan，Lasna 走 Reactscan。
